@@ -31,7 +31,7 @@ func NewMarginWriter(ctx RenderContext, w io.Writer, rules StyleBlock) *MarginWr
 	}
 
 	pw := NewPaddingWriter(w, int(bs.Width(ctx)), nil)
-	pw.style, pw.depth = rules.StylePrimitive, bs.Len()
+	pw.style, pw.depth = rules.StylePrimitive, bs.depth()
 
 	parent := bs.Parent().Style.StylePrimitive
 	n := int(indentation + margin)
@@ -40,7 +40,7 @@ func NewMarginWriter(ctx RenderContext, w io.Writer, rules StyleBlock) *MarginWr
 		// again, which takes very long when there are many.
 		n = 0
 	}
-	indent := styledBlanks(parent, n, bs.Len())
+	indent := styledBlanks(parent, n, bs.depth())
 	if rules.IndentToken != nil {
 		indent = strings.Repeat(styleText(parent, *rules.IndentToken), n)
 	}

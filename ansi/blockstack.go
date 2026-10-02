@@ -15,6 +15,18 @@ func (s *BlockStack) Len() int {
 	return len(*s)
 }
 
+// depth returns the number of enclosing block elements that apply their own
+// margin writer.
+func (s BlockStack) depth() int {
+	var n int
+	for _, v := range s {
+		if !v.listItem {
+			n++
+		}
+	}
+	return n
+}
+
 // Push appends an item to the stack.
 func (s *BlockStack) Push(e BlockElement) {
 	*s = append(*s, e)

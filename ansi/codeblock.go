@@ -145,7 +145,7 @@ func (e *CodeBlockElement) Render(w io.Writer, ctx RenderContext) error {
 	}
 
 	indent := int(indentation + margin)
-	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, indent, bs.Len()))
+	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, indent, bs.depth()))
 	defer iw.Close() //nolint:errcheck
 	if _, err := io.WriteString(iw, wrapCode(code.String(), int(bs.Width(ctx))-indent)); err != nil {
 		return fmt.Errorf("glamour: error writing code: %w", err)

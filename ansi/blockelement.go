@@ -19,6 +19,9 @@ type BlockElement struct {
 	Style   StyleBlock
 	Margin  bool
 	Newline bool
+	// listItem marks a buffer-only list item frame that does not apply its own
+	// margin writer, so enclosing blocks keep the right wrap depth.
+	listItem bool
 }
 
 // Render renders a BlockElement.
