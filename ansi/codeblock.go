@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/formatters"
-	"github.com/alecthomas/chroma/v2/lexers"
-	"github.com/alecthomas/chroma/v2/styles"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/formatters"
+	"github.com/alecthomas/chroma/v3/lexers"
+	"github.com/alecthomas/chroma/v3/styles"
 )
 
 const (
@@ -166,7 +166,7 @@ func highlight(w io.Writer, code, language, formatter string, style *chroma.Styl
 		f = formatters.Fallback
 	}
 
-	it, err := l.Tokenise(nil, code)
+	it, err := l.Tokenise(code)
 	if err != nil {
 		return fmt.Errorf("glamour: error tokenizing code: %w", err)
 	}
