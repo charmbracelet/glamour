@@ -1,5 +1,14 @@
 # Glamour
 
+> [!WARNING]
+>
+> This module path is deprecated and will not receive further updates. Use
+> [`charm.land/glamour/v2`](https://pkg.go.dev/charm.land/glamour/v2) instead:
+>
+> ```bash
+> go get charm.land/glamour/v2@latest
+> ```
+
 <p>
     <img src="https://github.com/user-attachments/assets/23aabf2a-8bd8-4e7b-bb50-993bce32541d" width="300" alt="Glamour Title Treatment"><br>
     <a href="https://github.com/charmbracelet/glamour/releases"><img src="https://img.shields.io/github/release/charmbracelet/glamour.svg" alt="Latest Release"></a>

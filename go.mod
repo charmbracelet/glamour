@@ -1,3 +1,4 @@
+// Deprecated: use charm.land/glamour/v2 instead.
 module github.com/charmbracelet/glamour
 
 go 1.24.0
