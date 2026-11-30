@@ -221,7 +221,8 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	// Links
 	case ast.KindLink:
 		n := node.(*ast.Link)
-		isFooterLinks := !ctx.options.InlineTableLinks && isInsideTable(node)
+		hideAnchor := ctx.options.HideAnchorLinks && bytes.HasPrefix(n.Destination, []byte("#"))
+		isFooterLinks := !hideAnchor && !ctx.options.InlineTableLinks && isInsideTable(node)
 
 		var children []ElementRenderer
 		content, err := nodeContent(node, source)

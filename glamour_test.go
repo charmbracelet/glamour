@@ -323,6 +323,60 @@ func TestWithHyperlinkModeAuto(t *testing.T) {
 	}
 }
 
+func TestWithHiddenAnchorLinks(t *testing.T) {
+	const base = "https://example.org/docs/README.md"
+	for _, mode := range []ansi.HyperlinkMode{ansi.HyperlinkModeAuto, ansi.HyperlinkModeInline} {
+		r, err := NewTermRenderer(WithStandardStyle("ascii"), WithWordWrap(0),
+			WithBaseURL(base), WithHyperlinkMode(mode), WithHiddenAnchorLinks())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, destination := range []string{"#about", "#a%20b", "#"} {
+			got, err := r.Render("[About](" + destination + ")")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.TrimSpace(got) != "About" {
+				t.Errorf("mode %v, destination %q: got %q", mode, destination, got)
+			}
+		}
+		got, err := r.Render("[guide](other.md#about)")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(got, "https://example.org/docs/other.md#about") {
+			t.Errorf("mode %v: missing external destination in %q", mode, got)
+		}
+	}
+
+	r, err := NewTermRenderer(WithBaseURL(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Render("[About](#about)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, base+"#about") {
+		t.Errorf("expected a link to the base URL by default, got %q", got)
+	}
+}
+
+func TestHiddenAnchorLinksInTable(t *testing.T) {
+	r, err := NewTermRenderer(WithStandardStyle("ascii"), WithWordWrap(80),
+		WithBaseURL("file:///docs/README.md"), WithHiddenAnchorLinks())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Render("| Local | External |\n|---|---|\n| [About](#about) | [Guide](https://example.org) |")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "About") || strings.Contains(got, "#about") || !strings.Contains(got, "Guide[1]") {
+		t.Errorf("expected a plain local label and only one numbered link, got %q", got)
+	}
+}
+
 func ExampleASCIIStyleConfig() {
 	markdown := strings.TrimSpace(`
 | Header A  | Header B  |
