@@ -18,7 +18,16 @@ documents & templates on [ANSI](https://en.wikipedia.org/wiki/ANSI_escape_code)
 compatible terminals. You can create your own stylesheet or simply use one of
 the stylish defaults.
 
+> [!TIP]
+>
+> Upgrading from v1? Check out the [upgrade guide](./UPGRADE_GUIDE_V2.md), or
+> point your LLM at it and let it go to town.
+
 ## Usage
+
+```bash
+go get charm.land/glamour/v2@latest
+```
 
 ```go
 import "charm.land/glamour/v2"
