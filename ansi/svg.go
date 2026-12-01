@@ -104,7 +104,7 @@ func readSVGConfig(r io.Reader) (imageConfig, error) {
 	if err != nil {
 		return imageConfig{}, fmt.Errorf("glamour: error reading SVG image: %w", err)
 	}
-	icon, err := parseSVG(bytes.NewReader(normalizeSVGPaths(data)))
+	icon, err := parseSVG(bytes.NewReader(normalizeSVG(data)))
 	if err != nil {
 		return imageConfig{}, err
 	}
@@ -151,7 +151,7 @@ func rasterizeSVGReader(r io.Reader, maxW, maxH int) (image.Image, error) {
 	if err != nil {
 		return nil, fmt.Errorf("glamour: error reading SVG image: %w", err)
 	}
-	data = normalizeSVGPaths(data)
+	data = normalizeSVG(data)
 	icon, err := parseSVG(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -605,6 +605,201 @@ var svgCommandArgs = map[byte]int{
 // svgPathDataPattern matches the path data attributes of an SVG document,
 // i.e. d="..." and d='...', including the whitespace before them.
 var svgPathDataPattern = regexp.MustCompile(`(?is)(\s)d(\s*=\s*)("([^"]*)"|'([^']*)')`)
+
+// svgTagPattern matches the start tags of an SVG document.
+var svgTagPattern = regexp.MustCompile(`<[A-Za-z][^>]*>`)
+
+// normalizeSVG prepares an SVG document for the parser: path data and colors
+// are rewritten into forms it reads reliably.
+func normalizeSVG(data []byte) []byte {
+	return normalizeSVGColors(normalizeSVGPaths(data))
+}
+
+// normalizeSVGColors rewrites fill and stroke colors that use rgba(), which
+// the parser rejects (failing the whole document), into an rgb() color, and
+// folds their alpha into the element's fill-opacity or stroke-opacity. Both
+// the fill="..." attribute and the style="fill:..." forms are handled. Badges
+// commonly use fill="rgba(0,0,0,0)" for their transparent link areas.
+func normalizeSVGColors(data []byte) []byte {
+	return svgTagPattern.ReplaceAllFunc(data, func(tag []byte) []byte {
+		if !bytes.Contains(bytes.ToLower(tag), []byte("rgba(")) {
+			return tag
+		}
+		s := string(tag)
+		for _, prop := range []string{"fill", "stroke"} {
+			s = normalizeSVGColor(s, prop)
+		}
+		return []byte(s)
+	})
+}
+
+// svgShapes are the SVG elements that draw a shape and have no children.
+var svgShapes = map[string]bool{
+	"path": true, "rect": true, "circle": true, "ellipse": true,
+	"line": true, "polyline": true, "polygon": true,
+}
+
+// normalizeSVGColor rewrites the rgba() colors of one property (fill or
+// stroke) of a start tag, see [normalizeSVGColors]. An existing opacity for
+// the property is multiplied by the color's alpha rather than duplicated.
+//
+// Children inherit the opacity even when they set their own color, so only
+// shapes get one. On other elements, like groups, a transparent color
+// becomes none and a translucent one is left as is, so the parser rejects
+// the document rather than drawing the color opaque.
+// TODO: support translucent group colors by moving the opacity down to the
+// children that inherit the color.
+func normalizeSVGColor(tag, prop string) string {
+	orig := tag
+	shape := svgShapes[strings.ToLower(svgTagName(tag))]
+	color := func(rgb string, alpha float64) string {
+		if !shape && alpha == 0 {
+			return "none"
+		}
+		return rgb
+	}
+
+	alpha, isRGBA, styled := 1.0, false, false
+	if style, ok := svgAttr(tag, "style"); ok {
+		if v, ok := svgDecl(style, prop); ok {
+			styled = true
+			if rgb, a, ok := parseSVGRGBA(v); ok {
+				tag = svgSetAttr(tag, "style", svgSetDecl(style, prop, color(rgb, a)))
+				alpha, isRGBA = a, true
+			}
+		}
+	}
+	if v, ok := svgAttr(tag, prop); ok {
+		if rgb, a, ok := parseSVGRGBA(v); ok {
+			tag = svgSetAttr(tag, prop, color(rgb, a))
+			// A style declaration takes precedence over the attribute.
+			if !styled {
+				alpha, isRGBA = a, true
+			}
+		}
+	}
+	if !shape && alpha > 0 && alpha < 1 {
+		return orig
+	}
+	if !isRGBA || !shape {
+		return tag
+	}
+
+	opacity := prop + "-opacity"
+	if style, ok := svgAttr(tag, "style"); ok {
+		if v, ok := svgDecl(style, opacity); ok {
+			return svgSetAttr(tag, "style", svgSetDecl(style, opacity, formatSVGOpacity(parseSVGOpacity(v)*alpha)))
+		}
+	}
+	cur := 1.0
+	if v, ok := svgAttr(tag, opacity); ok {
+		cur = parseSVGOpacity(v)
+	}
+	return svgSetAttr(tag, opacity, formatSVGOpacity(cur*alpha))
+}
+
+// svgTagName returns the element name of a start tag.
+func svgTagName(tag string) string {
+	name, _, _ := strings.Cut(strings.TrimPrefix(tag, "<"), ">")
+	if i := strings.IndexAny(name, " \t\r\n/"); i >= 0 {
+		name = name[:i]
+	}
+	return name
+}
+
+// svgAttrSpan returns the position of the value of a start tag's attribute.
+func svgAttrSpan(tag, name string) (start, end int, ok bool) {
+	re := regexp.MustCompile(`(?i)\s` + regexp.QuoteMeta(name) + `\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+	m := re.FindStringSubmatchIndex(tag)
+	switch {
+	case m == nil:
+		return 0, 0, false
+	case m[2] >= 0:
+		return m[2], m[3], true
+	default:
+		return m[4], m[5], true
+	}
+}
+
+// svgAttr returns the value of a start tag's attribute.
+func svgAttr(tag, name string) (string, bool) {
+	start, end, ok := svgAttrSpan(tag, name)
+	return tag[start:end], ok
+}
+
+// svgSetAttr sets the value of a start tag's attribute, adding it if needed.
+func svgSetAttr(tag, name, value string) string {
+	if start, end, ok := svgAttrSpan(tag, name); ok {
+		return tag[:start] + value + tag[end:]
+	}
+	i := len(tag) - 1
+	if strings.HasSuffix(tag, "/>") {
+		i--
+	}
+	return tag[:i] + " " + name + `="` + value + `"` + tag[i:]
+}
+
+// svgDeclSpan returns the position of the value of a style declaration.
+func svgDeclSpan(style, name string) (start, end int, ok bool) {
+	re := regexp.MustCompile(`(?i)(?:^|;)\s*` + regexp.QuoteMeta(name) + `\s*:\s*([^;]*?)\s*(?:;|$)`)
+	m := re.FindStringSubmatchIndex(style)
+	if m == nil {
+		return 0, 0, false
+	}
+	return m[2], m[3], true
+}
+
+// svgDecl returns the value of a style declaration.
+func svgDecl(style, name string) (string, bool) {
+	start, end, ok := svgDeclSpan(style, name)
+	return style[start:end], ok
+}
+
+// svgSetDecl sets the value of a style declaration, adding it if needed.
+func svgSetDecl(style, name, value string) string {
+	if start, end, ok := svgDeclSpan(style, name); ok {
+		return style[:start] + value + style[end:]
+	}
+	if s := strings.TrimSpace(style); s != "" && !strings.HasSuffix(s, ";") {
+		style += ";"
+	}
+	return style + name + ":" + value
+}
+
+// parseSVGRGBA splits an rgba() color into an rgb() color and its alpha.
+func parseSVGRGBA(v string) (rgb string, alpha float64, ok bool) {
+	v = strings.TrimSpace(v)
+	if len(v) < 6 || !strings.EqualFold(v[:5], "rgba(") || !strings.HasSuffix(v, ")") {
+		return "", 0, false
+	}
+	// Both rgba(r, g, b, a) and the newer rgba(r g b / a) are accepted.
+	parts := strings.Fields(strings.NewReplacer(",", " ", "/", " ").Replace(v[5 : len(v)-1]))
+	if len(parts) != 4 {
+		return "", 0, false
+	}
+	a := strings.TrimSuffix(parts[3], "%")
+	alpha, err := strconv.ParseFloat(a, 64)
+	if err != nil {
+		return "", 0, false
+	}
+	if a != parts[3] {
+		alpha /= 100
+	}
+	return "rgb(" + strings.Join(parts[:3], ",") + ")", min(max(alpha, 0), 1), true
+}
+
+// parseSVGOpacity parses an opacity value, treating invalid ones as opaque.
+func parseSVGOpacity(v string) float64 {
+	op, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+	if err != nil {
+		return 1
+	}
+	return min(max(op, 0), 1)
+}
+
+func formatSVGOpacity(op float64) string {
+	return strconv.FormatFloat(op, 'f', -1, 64)
+}
 
 // normalizeSVGPaths rewrites the path data of an SVG document, see
 // [normalizeSVGPath].

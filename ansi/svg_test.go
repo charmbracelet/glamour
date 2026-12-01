@@ -583,3 +583,148 @@ func TestImageOrderInHTMLBlocks(t *testing.T) {
 		}
 	}
 }
+
+// TestNormalizeSVGColors checks that rgba() fill and stroke colors, which the
+// parser rejects, are rewritten into an rgb() color plus an opacity attribute
+// without touching other attributes.
+func TestNormalizeSVGColors(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "transparent fill",
+			in:   `<rect fill="rgba(0,0,0,0)"/>`,
+			want: `<rect fill="rgb(0,0,0)" fill-opacity="0"/>`,
+		},
+		{
+			name: "single quotes and spaces",
+			in:   `<rect fill='rgba(10, 20, 30, 0.5)'/>`,
+			want: `<rect fill='rgb(10,20,30)' fill-opacity="0.5"/>`,
+		},
+		{
+			name: "space separated with percent alpha",
+			in:   `<rect style="fill: rgba(10 20 30 / 50%)"/>`,
+			want: `<rect style="fill: rgb(10,20,30)" fill-opacity="0.5"/>`,
+		},
+		{
+			name: "stroke",
+			in:   `<rect stroke="rgba(1,2,3,.25)"/>`,
+			want: `<rect stroke="rgb(1,2,3)" stroke-opacity="0.25"/>`,
+		},
+		{
+			name: "existing opacity is multiplied",
+			in:   `<rect fill="rgba(0,0,0,0)" fill-opacity=".5"/>`,
+			want: `<rect fill="rgb(0,0,0)" fill-opacity="0"/>`,
+		},
+		{
+			name: "existing opacity is multiplied by alpha",
+			in:   `<rect fill-opacity="0.5" fill="rgba(1,2,3,0.5)"/>`,
+			want: `<rect fill-opacity="0.25" fill="rgb(1,2,3)"/>`,
+		},
+		{
+			name: "style",
+			in:   `<rect style="fill:rgba(0,0,0,0)"/>`,
+			want: `<rect style="fill:rgb(0,0,0)" fill-opacity="0"/>`,
+		},
+		{
+			name: "style with existing opacity",
+			in:   `<rect style="stroke: rgba(1,2,3,.5); stroke-opacity: .5"/>`,
+			want: `<rect style="stroke: rgb(1,2,3); stroke-opacity: 0.25"/>`,
+		},
+		{
+			name: "style overrides attribute",
+			in:   `<rect fill="rgba(1,2,3,0.5)" style="fill:#fff"/>`,
+			want: `<rect fill="rgb(1,2,3)" style="fill:#fff"/>`,
+		},
+		{
+			name: "transparent group color becomes none",
+			in:   `<g fill="rgba(0,0,0,0)" style="stroke:rgba(0,0,0,0)">`,
+			want: `<g fill="none" style="stroke:none">`,
+		},
+		{
+			name: "translucent group color is kept",
+			in:   `<g fill="rgba(1,2,3,0.5)">`,
+			want: `<g fill="rgba(1,2,3,0.5)">`,
+		},
+		{
+			name: "other colors and attributes are kept",
+			in:   `<rect fill="rgb(1,2,3)" fill-opacity="0.5" stroke="#fff" data-fill="rgba(1,2,3,1)"/>`,
+			want: `<rect fill="rgb(1,2,3)" fill-opacity="0.5" stroke="#fff" data-fill="rgba(1,2,3,1)"/>`,
+		},
+		{
+			name: "malformed rgba is kept",
+			in:   `<rect fill="rgba(1,2,3)"/>`,
+			want: `<rect fill="rgba(1,2,3)"/>`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := string(normalizeSVGColors([]byte(tc.in))); got != tc.want {
+				t.Errorf("normalizeSVGColors(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestSVGRGBAOverlayRender checks that a document with an rgba() overlay, as
+// badges use for their transparent link areas, is drawn, and that the overlay
+// keeps its transparency.
+func TestSVGRGBAOverlayRender(t *testing.T) {
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20">` +
+		`<rect width="100" height="20" fill="#555"/>` +
+		`<a href="https://example.com"><rect width="100" height="20" %s/></a>` +
+		`</svg>`
+
+	pixel := func(overlay string) color.NRGBA {
+		t.Helper()
+		img, err := rasterizeSVGReader(strings.NewReader(strings.Replace(svg, "%s", overlay, 1)), 100, 20)
+		if err != nil {
+			t.Fatalf("rasterizeSVGReader(%q) failed: %v", overlay, err)
+		}
+		return color.NRGBAModel.Convert(img.At(50, 10)).(color.NRGBA)
+	}
+
+	// A transparent overlay leaves the background showing.
+	for _, overlay := range []string{
+		`fill="rgba(0,0,0,0)"`,
+		`style="fill:rgba(0,0,0,0)"`,
+		`style="fill:rgba(0 0 0 / 0)"`,
+		`fill="rgba(0,0,0,0)" fill-opacity=".5"`,
+	} {
+		if got := pixel(overlay); got.R != 0x55 || got.G != 0x55 || got.B != 0x55 || got.A != 0xff {
+			t.Errorf("pixel under a transparent overlay %s = %+v, want the #555 background", overlay, got)
+		}
+	}
+	// An opaque overlay covers it.
+	if got := pixel(`fill="rgba(255,0,0,1)"`); got.R != 0xff || got.G != 0 || got.B != 0 || got.A != 0xff {
+		t.Errorf("pixel under an opaque overlay = %+v, want red", got)
+	}
+}
+
+// TestSVGRGBAGroupRender checks that a transparent rgba() color on a group
+// doesn't hide the children that set their own color.
+func TestSVGRGBAGroupRender(t *testing.T) {
+	for _, group := range []string{
+		`<g fill="rgba(0,0,0,0)"><rect width="10" height="10" fill="#f00"/></g>`,
+		`<g style="fill:rgba(0,0,0,0)"><rect width="10" height="10" style="fill:#f00"/></g>`,
+	} {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">` + group + `</svg>`
+		img, err := rasterizeSVGReader(strings.NewReader(svg), 10, 10)
+		if err != nil {
+			t.Fatalf("rasterizeSVGReader(%q) failed: %v", group, err)
+		}
+		if got := color.NRGBAModel.Convert(img.At(5, 5)).(color.NRGBA); got != (color.NRGBA{R: 0xff, A: 0xff}) {
+			t.Errorf("pixel of %s = %+v, want red", group, got)
+		}
+	}
+
+	// A translucent group color can't be drawn correctly, so the document
+	// is rejected rather than drawn with the color opaque.
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">` +
+		`<g fill="rgba(0,0,0,0.1)"><rect width="10" height="10"/></g></svg>`
+	if _, err := rasterizeSVGReader(strings.NewReader(svg), 10, 10); err == nil {
+		t.Error("rasterizeSVGReader of a translucent group color succeeded, want an error")
+	}
+}
