@@ -767,16 +767,18 @@ func parseSVGRGBA(v string) (rgb string, alpha float64, ok bool) {
 	if len(v) < 6 || !strings.EqualFold(v[:5], "rgba(") || !strings.HasSuffix(v, ")") {
 		return "", 0, false
 	}
-	parts := strings.Split(v[5:len(v)-1], ",")
+	// Both rgba(r, g, b, a) and the newer rgba(r g b / a) are accepted.
+	parts := strings.Fields(strings.NewReplacer(",", " ", "/", " ").Replace(v[5 : len(v)-1]))
 	if len(parts) != 4 {
 		return "", 0, false
 	}
-	for i := range parts {
-		parts[i] = strings.TrimSpace(parts[i])
-	}
-	alpha, err := strconv.ParseFloat(parts[3], 64)
+	a := strings.TrimSuffix(parts[3], "%")
+	alpha, err := strconv.ParseFloat(a, 64)
 	if err != nil {
 		return "", 0, false
+	}
+	if a != parts[3] {
+		alpha /= 100
 	}
 	return "rgb(" + strings.Join(parts[:3], ",") + ")", min(max(alpha, 0), 1), true
 }

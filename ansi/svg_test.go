@@ -604,6 +604,11 @@ func TestNormalizeSVGColors(t *testing.T) {
 			want: `<rect fill='rgb(10,20,30)' fill-opacity="0.5"/>`,
 		},
 		{
+			name: "space separated with percent alpha",
+			in:   `<rect style="fill: rgba(10 20 30 / 50%)"/>`,
+			want: `<rect style="fill: rgb(10,20,30)" fill-opacity="0.5"/>`,
+		},
+		{
 			name: "stroke",
 			in:   `<rect stroke="rgba(1,2,3,.25)"/>`,
 			want: `<rect stroke="rgb(1,2,3)" stroke-opacity="0.25"/>`,
@@ -685,6 +690,7 @@ func TestSVGRGBAOverlayRender(t *testing.T) {
 	for _, overlay := range []string{
 		`fill="rgba(0,0,0,0)"`,
 		`style="fill:rgba(0,0,0,0)"`,
+		`style="fill:rgba(0 0 0 / 0)"`,
 		`fill="rgba(0,0,0,0)" fill-opacity=".5"`,
 	} {
 		if got := pixel(overlay); got.R != 0x55 || got.G != 0x55 || got.B != 0x55 || got.A != 0xff {
