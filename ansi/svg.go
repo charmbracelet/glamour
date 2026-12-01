@@ -633,30 +633,50 @@ func normalizeSVGColors(data []byte) []byte {
 	})
 }
 
+// svgShapes are the SVG elements that draw a shape and have no children.
+var svgShapes = map[string]bool{
+	"path": true, "rect": true, "circle": true, "ellipse": true,
+	"line": true, "polyline": true, "polygon": true,
+}
+
 // normalizeSVGColor rewrites the rgba() colors of one property (fill or
 // stroke) of a start tag, see [normalizeSVGColors]. An existing opacity for
 // the property is multiplied by the color's alpha rather than duplicated.
+//
+// Children inherit the opacity even when they set their own color, so only
+// shapes get one. On other elements, like groups, a transparent color
+// becomes none and a translucent one is made opaque.
+// ponytail: translucent group colors are drawn opaque; push the opacity down
+// to the children that inherit the color if that ever matters.
 func normalizeSVGColor(tag, prop string) string {
+	shape := svgShapes[strings.ToLower(svgTagName(tag))]
+	color := func(rgb string, alpha float64) string {
+		if !shape && alpha == 0 {
+			return "none"
+		}
+		return rgb
+	}
+
 	alpha, isRGBA, styled := 1.0, false, false
 	if style, ok := svgAttr(tag, "style"); ok {
 		if v, ok := svgDecl(style, prop); ok {
 			styled = true
 			if rgb, a, ok := parseSVGRGBA(v); ok {
-				tag = svgSetAttr(tag, "style", svgSetDecl(style, prop, rgb))
+				tag = svgSetAttr(tag, "style", svgSetDecl(style, prop, color(rgb, a)))
 				alpha, isRGBA = a, true
 			}
 		}
 	}
 	if v, ok := svgAttr(tag, prop); ok {
 		if rgb, a, ok := parseSVGRGBA(v); ok {
-			tag = svgSetAttr(tag, prop, rgb)
+			tag = svgSetAttr(tag, prop, color(rgb, a))
 			// A style declaration takes precedence over the attribute.
 			if !styled {
 				alpha, isRGBA = a, true
 			}
 		}
 	}
-	if !isRGBA {
+	if !isRGBA || !shape {
 		return tag
 	}
 
@@ -671,6 +691,15 @@ func normalizeSVGColor(tag, prop string) string {
 		cur = parseSVGOpacity(v)
 	}
 	return svgSetAttr(tag, opacity, formatSVGOpacity(cur*alpha))
+}
+
+// svgTagName returns the element name of a start tag.
+func svgTagName(tag string) string {
+	name, _, _ := strings.Cut(strings.TrimPrefix(tag, "<"), ">")
+	if i := strings.IndexAny(name, " \t\r\n/"); i >= 0 {
+		name = name[:i]
+	}
+	return name
 }
 
 // svgAttrSpan returns the position of the value of a start tag's attribute.

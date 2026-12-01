@@ -634,6 +634,16 @@ func TestNormalizeSVGColors(t *testing.T) {
 			want: `<rect fill="rgb(1,2,3)" style="fill:#fff"/>`,
 		},
 		{
+			name: "transparent group color becomes none",
+			in:   `<g fill="rgba(0,0,0,0)" style="stroke:rgba(0,0,0,0)">`,
+			want: `<g fill="none" style="stroke:none">`,
+		},
+		{
+			name: "translucent group color gets no opacity",
+			in:   `<g fill="rgba(1,2,3,0.5)">`,
+			want: `<g fill="rgb(1,2,3)">`,
+		},
+		{
 			name: "other colors and attributes are kept",
 			in:   `<rect fill="rgb(1,2,3)" fill-opacity="0.5" stroke="#fff" data-fill="rgba(1,2,3,1)"/>`,
 			want: `<rect fill="rgb(1,2,3)" fill-opacity="0.5" stroke="#fff" data-fill="rgba(1,2,3,1)"/>`,
@@ -684,5 +694,23 @@ func TestSVGRGBAOverlayRender(t *testing.T) {
 	// An opaque overlay covers it.
 	if got := pixel(`fill="rgba(255,0,0,1)"`); got.R != 0xff || got.G != 0 || got.B != 0 || got.A != 0xff {
 		t.Errorf("pixel under an opaque overlay = %+v, want red", got)
+	}
+}
+
+// TestSVGRGBAGroupRender checks that a transparent rgba() color on a group
+// doesn't hide the children that set their own color.
+func TestSVGRGBAGroupRender(t *testing.T) {
+	for _, group := range []string{
+		`<g fill="rgba(0,0,0,0)"><rect width="10" height="10" fill="#f00"/></g>`,
+		`<g style="fill:rgba(0,0,0,0)"><rect width="10" height="10" style="fill:#f00"/></g>`,
+	} {
+		svg := `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">` + group + `</svg>`
+		img, err := rasterizeSVGReader(strings.NewReader(svg), 10, 10)
+		if err != nil {
+			t.Fatalf("rasterizeSVGReader(%q) failed: %v", group, err)
+		}
+		if got := color.NRGBAModel.Convert(img.At(5, 5)).(color.NRGBA); got != (color.NRGBA{R: 0xff, A: 0xff}) {
+			t.Errorf("pixel of %s = %+v, want red", group, got)
+		}
 	}
 }
