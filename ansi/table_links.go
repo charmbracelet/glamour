@@ -156,6 +156,9 @@ func (e *TableElement) collectLinksAndImages(ctx RenderContext) error {
 			}
 			images = append(images, image)
 		case *ast.Link:
+			if ctx.options.HideAnchorLinks && bytes.HasPrefix(n.Destination, []byte("#")) {
+				return ast.WalkContinue, nil
+			}
 			content, err := nodeContent(node, e.source)
 			if err != nil {
 				return ast.WalkStop, err
