@@ -644,9 +644,9 @@ func TestNormalizeSVGColors(t *testing.T) {
 			want: `<g fill="none" style="stroke:none">`,
 		},
 		{
-			name: "translucent group color gets no opacity",
+			name: "translucent group color is kept",
 			in:   `<g fill="rgba(1,2,3,0.5)">`,
-			want: `<g fill="rgb(1,2,3)">`,
+			want: `<g fill="rgba(1,2,3,0.5)">`,
 		},
 		{
 			name: "other colors and attributes are kept",
@@ -718,5 +718,13 @@ func TestSVGRGBAGroupRender(t *testing.T) {
 		if got := color.NRGBAModel.Convert(img.At(5, 5)).(color.NRGBA); got != (color.NRGBA{R: 0xff, A: 0xff}) {
 			t.Errorf("pixel of %s = %+v, want red", group, got)
 		}
+	}
+
+	// A translucent group color can't be drawn correctly, so the document
+	// is rejected rather than drawn with the color opaque.
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">` +
+		`<g fill="rgba(0,0,0,0.1)"><rect width="10" height="10"/></g></svg>`
+	if _, err := rasterizeSVGReader(strings.NewReader(svg), 10, 10); err == nil {
+		t.Error("rasterizeSVGReader of a translucent group color succeeded, want an error")
 	}
 }

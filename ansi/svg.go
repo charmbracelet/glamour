@@ -645,10 +645,12 @@ var svgShapes = map[string]bool{
 //
 // Children inherit the opacity even when they set their own color, so only
 // shapes get one. On other elements, like groups, a transparent color
-// becomes none and a translucent one is made opaque.
-// ponytail: translucent group colors are drawn opaque; push the opacity down
-// to the children that inherit the color if that ever matters.
+// becomes none and a translucent one is left as is, so the parser rejects
+// the document rather than drawing the color opaque.
+// TODO: support translucent group colors by moving the opacity down to the
+// children that inherit the color.
 func normalizeSVGColor(tag, prop string) string {
+	orig := tag
 	shape := svgShapes[strings.ToLower(svgTagName(tag))]
 	color := func(rgb string, alpha float64) string {
 		if !shape && alpha == 0 {
@@ -675,6 +677,9 @@ func normalizeSVGColor(tag, prop string) string {
 				alpha, isRGBA = a, true
 			}
 		}
+	}
+	if !shape && alpha > 0 && alpha < 1 {
+		return orig
 	}
 	if !isRGBA || !shape {
 		return tag
