@@ -210,7 +210,9 @@ var DraculaStyleConfig = ansi.StyleConfig{
 			StylePrimitive: ansi.StylePrimitive{},
 		},
 	},
-	DefinitionDescription: ansi.StylePrimitive{
-		BlockPrefix: defaultArrowBlockPrefix,
+	DefinitionDescription: ansi.StyleBlock{
+		StylePrimitive: ansi.StylePrimitive{
+			BlockPrefix: defaultArrowBlockPrefix,
+		},
 	},
 }

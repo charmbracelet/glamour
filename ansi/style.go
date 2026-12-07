@@ -131,7 +131,7 @@ type StyleConfig struct {
 
 	DefinitionList        StyleBlock     `json:"definition_list,omitempty"`
 	DefinitionTerm        StylePrimitive `json:"definition_term,omitempty"`
-	DefinitionDescription StylePrimitive `json:"definition_description,omitempty"`
+	DefinitionDescription StyleBlock     `json:"definition_description,omitempty"`
 
 	HTMLBlock StyleBlock `json:"html_block,omitempty"`
 	HTMLSpan  StyleBlock `json:"html_span,omitempty"`
