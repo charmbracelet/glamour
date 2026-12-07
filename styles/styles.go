@@ -138,8 +138,10 @@ var (
 			ColumnSeparator: stringPtr("|"),
 			RowSeparator:    stringPtr("-"),
 		},
-		DefinitionDescription: ansi.StylePrimitive{
-			BlockPrefix: "\n* ",
+		DefinitionDescription: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				BlockPrefix: "\n* ",
+			},
 		},
 	}
 
@@ -348,8 +350,10 @@ var (
 				StylePrimitive: ansi.StylePrimitive{},
 			},
 		},
-		DefinitionDescription: ansi.StylePrimitive{
-			BlockPrefix: defaultArrowBlockPrefix,
+		DefinitionDescription: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				BlockPrefix: defaultArrowBlockPrefix,
+			},
 		},
 	}
 
@@ -557,8 +561,10 @@ var (
 				StylePrimitive: ansi.StylePrimitive{},
 			},
 		},
-		DefinitionDescription: ansi.StylePrimitive{
-			BlockPrefix: defaultArrowBlockPrefix,
+		DefinitionDescription: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				BlockPrefix: defaultArrowBlockPrefix,
+			},
 		},
 	}
 
@@ -662,8 +668,10 @@ var (
 		Table:          ansi.StyleTable{},
 		DefinitionList: ansi.StyleBlock{},
 		DefinitionTerm: ansi.StylePrimitive{},
-		DefinitionDescription: ansi.StylePrimitive{
-			BlockPrefix: defaultArrowBlockPrefix,
+		DefinitionDescription: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				BlockPrefix: defaultArrowBlockPrefix,
+			},
 		},
 		HTMLBlock: ansi.StyleBlock{},
 		HTMLSpan:  ansi.StyleBlock{},

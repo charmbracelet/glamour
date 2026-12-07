@@ -461,11 +461,11 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		}
 
 	case astext.KindDefinitionDescription:
+		e := newDefinitionDescriptionElement(
+			cascadeStyle(ctx.blockStack.Current().Style, ctx.options.Styles.DefinitionDescription, false))
 		return Element{
-			Exiting: "\n",
-			Renderer: &BaseElement{
-				Style: ctx.options.Styles.DefinitionDescription,
-			},
+			Renderer: e,
+			Finisher: e,
 		}
 
 	// Handled by parents
@@ -473,6 +473,15 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		// handled by KindListItem
 		return Element{}
 	case ast.KindTextBlock:
+		// The first paragraph of a definition description is a text
+		// block; render it as a paragraph so the blocks after it are
+		// separated from it as they are from any other paragraph.
+		if node.Parent() != nil && node.Parent().Kind() == astext.KindDefinitionDescription {
+			return Element{
+				Renderer: &ParagraphElement{First: node.PreviousSibling() == nil},
+				Finisher: &ParagraphElement{},
+			}
+		}
 		return Element{}
 
 	case east.KindEmoji:
