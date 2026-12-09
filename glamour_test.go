@@ -12,6 +12,7 @@ import (
 
 	"charm.land/glamour/v2/ansi"
 	"charm.land/glamour/v2/styles"
+	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 )
 
@@ -397,4 +398,41 @@ func TestWithChromaFormatterCustom(t *testing.T) {
 	}
 
 	golden.RequireEqual(t, []byte(b))
+}
+
+func TestImageTextAffixes(t *testing.T) {
+	formatted := ansi.StylePrimitive{Prefix: "[", Suffix: "]", Format: "Image: {{.text}} →"}
+	for _, tt := range []struct {
+		name  string
+		alt   string
+		style ansi.StylePrimitive
+		want  string
+		links int
+	}{
+		{"prefix and suffix", "", ansi.StylePrimitive{Prefix: "[image", Suffix: "]"}, "[image] local.png", 1},
+		{"suffix only", "", ansi.StylePrimitive{Suffix: "Image:"}, "Image: local.png", 1},
+		{"block affixes", "", ansi.StylePrimitive{BlockPrefix: "[", BlockSuffix: "]"}, "[] local.png", 1},
+		{"no label", "", ansi.StylePrimitive{}, "local.png", 1},
+		{"format alone is not a placeholder", "", ansi.StylePrimitive{Format: "Image: {{.text}} →"}, "local.png", 1},
+		{"affixes without caption", "", formatted, "[] local.png", 1},
+		{"affixes around caption", "diagram", formatted, "[Image: diagram →] local.png", 2},
+		{"with alt text", "diagram", ansi.StylePrimitive{Prefix: "[", Suffix: "]"}, "[diagram] local.png", 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r, err := NewTermRenderer(WithStyles(ansi.StyleConfig{ImageText: tt.style}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := r.Render("![" + tt.alt + "](local.png)")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.TrimSpace(xansi.Strip(out)); got != tt.want {
+				t.Errorf("rendered %q, want %q", got, tt.want)
+			}
+			if got := strings.Count(out, "\x1b]8;"); got != 2*tt.links {
+				t.Errorf("got %d OSC 8 sequences for %d links", got, tt.links)
+			}
+		})
+	}
 }

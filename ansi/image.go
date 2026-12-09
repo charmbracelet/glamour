@@ -240,13 +240,23 @@ func (e *ImageElement) Render(w io.Writer, ctx RenderContext) error {
 	imageDisplayed, imageErr := e.displayImage(ctx, w, link)
 
 	style := ctx.options.Styles.ImageText
-	if e.TextOnly || imageDisplayed {
+	if e.Text == "" {
+		// Render the placeholder affixes, but not the format for a caption.
+		style.Format = ""
+	} else if e.TextOnly || imageDisplayed {
 		// No URL follows the text, so don't render its arrow.
 		style.Format = strings.TrimSuffix(style.Format, " →")
 	}
 
-	if len(e.Text) > 0 {
-		token := hyperlink + e.Text + resetHyperlink
+	// A theme can supply a label for an image with no alt text. Emit an
+	// empty token for its affixes, not an empty hyperlink. With no affixes,
+	// leave the caption (including its format string) out as before.
+	hasLabel := style.Prefix != "" || style.Suffix != "" || style.BlockPrefix != "" || style.BlockSuffix != ""
+	if e.Text != "" || hasLabel {
+		token := ""
+		if e.Text != "" {
+			token = hyperlink + e.Text + resetHyperlink
+		}
 		el := &BaseElement{
 			Token: token,
 			Style: style,
