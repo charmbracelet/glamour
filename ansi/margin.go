@@ -37,16 +37,22 @@ func NewMarginWriter(ctx RenderContext, w io.Writer, rules StyleBlock) *MarginWr
 		_, _ = io.WriteString(w, padCell)
 	})
 
-	ic := " "
+	parentStyle := bs.Parent().Style.StylePrimitive
+	marginCell := styleText(parentStyle, " ")
+	indentCell := marginCell
 	if rules.IndentToken != nil {
-		ic = *rules.IndentToken
+		indentCell = styleText(parentStyle, *rules.IndentToken)
 	}
-	indentCell := styleText(bs.Parent().Style.StylePrimitive, ic)
-	iw := NewIndentWriter(pw, int(indentation+margin), func(_ io.Writer) {
-		_, _ = io.WriteString(w, indentCell)
-	})
+	writePrefix := func(_ io.Writer) {
+		for range margin {
+			_, _ = io.WriteString(w, marginCell)
+		}
+		for range indentation {
+			_, _ = io.WriteString(w, indentCell)
+		}
+	}
 
-	return &MarginWriter{iw: iw}
+	return &MarginWriter{iw: NewIndentWriter(pw, 1, writePrefix)}
 }
 
 // Write writes to the margin writer and implements [io.Writer].
