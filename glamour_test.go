@@ -132,6 +132,38 @@ func TestStyles(t *testing.T) {
 	}
 }
 
+func TestBlockQuoteMargin(t *testing.T) {
+	token := "| "
+	for _, tc := range []struct {
+		name   string
+		margin uint
+		indent uint
+		prefix string
+	}{
+		{"margin and indent", 2, 1, "  | "},
+		{"margin only", 2, 0, "  "},
+		{"indent only", 0, 1, "| "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := NewTermRenderer(WithStyles(ansi.StyleConfig{
+				BlockQuote: ansi.StyleBlock{Margin: &tc.margin, Indent: &tc.indent, IndentToken: &token},
+			}), WithPreservedNewLines())
+			if err != nil {
+				t.Fatal(err)
+			}
+			output, err := r.Render("> first\n> second")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, word := range []string{"first", "second"} {
+				if !strings.Contains("\n"+output, "\n"+tc.prefix+word) {
+					t.Errorf("expected a line starting with %q in %q", tc.prefix+word, output)
+				}
+			}
+		})
+	}
+}
+
 // TestCustomStyle checks the expected errors with custom styling. We need to
 // support built-in styles and custom style sheets.
 func TestCustomStyle(t *testing.T) {
