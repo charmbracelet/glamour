@@ -240,7 +240,10 @@ func (e *ImageElement) Render(w io.Writer, ctx RenderContext) error {
 	imageDisplayed, imageErr := e.displayImage(ctx, w, link)
 
 	style := ctx.options.Styles.ImageText
-	if e.TextOnly || imageDisplayed {
+	if e.Text == "" {
+		// Render the placeholder affixes, but not the format for a caption.
+		style.Format = ""
+	} else if e.TextOnly || imageDisplayed {
 		// No URL follows the text, so don't render its arrow.
 		style.Format = strings.TrimSuffix(style.Format, " →")
 	}

@@ -401,6 +401,7 @@ func TestWithChromaFormatterCustom(t *testing.T) {
 }
 
 func TestImageTextAffixes(t *testing.T) {
+	formatted := ansi.StylePrimitive{Prefix: "[", Suffix: "]", Format: "Image: {{.text}} →"}
 	for _, tt := range []struct {
 		name  string
 		alt   string
@@ -413,6 +414,8 @@ func TestImageTextAffixes(t *testing.T) {
 		{"block affixes", "", ansi.StylePrimitive{BlockPrefix: "[", BlockSuffix: "]"}, "[] local.png", 1},
 		{"no label", "", ansi.StylePrimitive{}, "local.png", 1},
 		{"format alone is not a placeholder", "", ansi.StylePrimitive{Format: "Image: {{.text}} →"}, "local.png", 1},
+		{"affixes without caption", "", formatted, "[] local.png", 1},
+		{"affixes around caption", "diagram", formatted, "[Image: diagram →] local.png", 2},
 		{"with alt text", "diagram", ansi.StylePrimitive{Prefix: "[", Suffix: "]"}, "[diagram] local.png", 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
