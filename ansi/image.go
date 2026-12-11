@@ -231,7 +231,7 @@ type ImageElement struct {
 func (e *ImageElement) Render(w io.Writer, ctx RenderContext) error {
 	// Make OSC 8 hyperlink token.
 	link := resolveRelativeURL(e.BaseURL, e.URL)
-	hyperlink, resetHyperlink, _ := makeHyperlink(link)
+	hyperlink, resetHyperlink, _ := ctx.makeHyperlink(link)
 
 	// Queue the image's graphics sequence first: when the image displays,
 	// its URL would only be redundant. The sequence is written after the

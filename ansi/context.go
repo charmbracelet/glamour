@@ -16,6 +16,9 @@ type RenderContext struct {
 	blockStack *BlockStack
 	table      *TableElement
 
+	// Shared by value copies of the context so each anchor has a distinct ID.
+	hyperlinkID *uint64
+
 	stripper *bluemonday.Policy
 
 	// pendingImages holds graphics protocol sequences to be written after the
@@ -41,6 +44,7 @@ func NewRenderContext(options Options) RenderContext {
 		options:          options,
 		blockStack:       &BlockStack{},
 		table:            &TableElement{},
+		hyperlinkID:      new(uint64),
 		stripper:         bluemonday.StrictPolicy(),
 		pendingImages:    &[]string{},
 		graphicsCommands: &[]string{},

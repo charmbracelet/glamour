@@ -26,7 +26,7 @@ type LinkElement struct {
 func (e *LinkElement) Render(w io.Writer, ctx RenderContext) error {
 	// Make OSC 8 hyperlink token.
 	link := resolveRelativeURL(e.BaseURL, e.URL)
-	e.hyperlink, e.resetHyperlink, e.validURL = makeHyperlink(link)
+	e.hyperlink, e.resetHyperlink, e.validURL = ctx.makeHyperlink(link)
 
 	// When inline hyperlinks are enabled and the URL is valid, render only
 	// the link text (underlined, hyperlinked) and hide the URL.
@@ -104,18 +104,24 @@ func (e *LinkElement) renderHrefPart(w io.Writer, ctx RenderContext, link string
 }
 
 // makeHyperlink takes a URL and returns an OSC 8 hyperlink token.
-func makeHyperlink(link string) (string, string, bool) {
+func (ctx RenderContext) makeHyperlink(link string) (string, string, bool) {
 	// Make OSC 8 hyperlink token.
 	var hyperlink, resetHyperlink string
 
 	u, err := url.Parse(link)
 	validURL := err == nil && "#"+u.Fragment != link // if the URL only consists of an anchor, ignore it
 	if validURL {
-		h := fnv.New32a()
-		if _, err := io.WriteString(h, link); err != nil {
-			return "", "", false
+		var id uint64
+		if ctx.hyperlinkID == nil {
+			// Directly constructed contexts have no document counter.
+			hash := fnv.New32a()
+			_, _ = io.WriteString(hash, link)
+			id = uint64(hash.Sum32())
+		} else {
+			*ctx.hyperlinkID++
+			id = *ctx.hyperlinkID
 		}
-		urlID := fmt.Sprintf("id=%d", h.Sum32())
+		urlID := fmt.Sprintf("id=%d", id)
 		hyperlink = ansi.SetHyperlink(link, urlID)
 		resetHyperlink = ansi.ResetHyperlink()
 	}
