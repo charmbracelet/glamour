@@ -3,6 +3,7 @@ package ansi
 import (
 	"bytes"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"net/url"
 
@@ -110,8 +111,17 @@ func (ctx RenderContext) makeHyperlink(link string) (string, string, bool) {
 	u, err := url.Parse(link)
 	validURL := err == nil && "#"+u.Fragment != link // if the URL only consists of an anchor, ignore it
 	if validURL {
-		*ctx.hyperlinkID++
-		urlID := fmt.Sprintf("id=%d", *ctx.hyperlinkID)
+		var id uint64
+		if ctx.hyperlinkID == nil {
+			// Directly constructed contexts have no document counter.
+			hash := fnv.New32a()
+			_, _ = io.WriteString(hash, link)
+			id = uint64(hash.Sum32())
+		} else {
+			*ctx.hyperlinkID++
+			id = *ctx.hyperlinkID
+		}
+		urlID := fmt.Sprintf("id=%d", id)
 		hyperlink = ansi.SetHyperlink(link, urlID)
 		resetHyperlink = ansi.ResetHyperlink()
 	}
