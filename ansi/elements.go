@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"charm.land/glamour/v2/internal/autolink"
@@ -11,6 +12,8 @@ import (
 	"github.com/yuin/goldmark/ast"
 	astext "github.com/yuin/goldmark/extension/ast"
 )
+
+var tableLineBreak = regexp.MustCompile(`(?i)^<br\s*/?>$`)
 
 // ElementRenderer is called when entering a markdown node.
 type ElementRenderer interface {
@@ -406,10 +409,12 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	case astext.KindTableCell:
 		n := node.(*astext.TableCell)
 		var children []ElementRenderer
-		nn := n.FirstChild()
-		for nn != nil {
+		for nn := n.FirstChild(); nn != nil; nn = nn.NextSibling() {
+			if raw, ok := nn.(*ast.RawHTML); ok && tableLineBreak.Match(raw.Segments.Value(source)) {
+				children = append(children, &BaseElement{Token: "\n"})
+				continue
+			}
 			children = append(children, tr.NewElement(nn, source).Renderer)
-			nn = nn.NextSibling()
 		}
 
 		r := &TableCellElement{
