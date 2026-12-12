@@ -256,7 +256,7 @@ Glamour v2 has improved text wrapping, especially for CJK characters and emojis.
 If you run into issues during migration:
 
 - Check the [examples directory](https://github.com/charmbracelet/glamour/tree/main/examples) for working code
-- Review [What's New](WHATS_NEW.md) for detailed feature changes
+- Review [What's New](https://github.com/charmbracelet/glamour/releases/tag/v2.0.0) for detailed feature changes
 - Join us on [Discord](https://charm.sh/chat)
 - Open an issue on [GitHub](https://github.com/charmbracelet/glamour/issues)
 
