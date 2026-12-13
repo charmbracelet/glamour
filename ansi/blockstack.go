@@ -65,9 +65,9 @@ func (s BlockStack) Width(ctx RenderContext) uint {
 	return uint(ctx.options.WordWrap) - s.Indent() - s.Margin()*2
 }
 
-// Parent returns the current BlockElement's parent.
+// Parent returns the current BlockElement's parent, or an empty block if none exists.
 func (s BlockStack) Parent() BlockElement {
-	if len(s) == 1 {
+	if len(s) < 2 {
 		return BlockElement{
 			Block: &bytes.Buffer{},
 		}
