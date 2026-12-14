@@ -12,6 +12,7 @@ import (
 
 	"charm.land/glamour/v2/ansi"
 	"charm.land/glamour/v2/styles"
+	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 )
 
@@ -66,6 +67,27 @@ func TestTermRenderer(t *testing.T) {
 	}
 
 	golden.RequireEqual(t, []byte(b))
+}
+
+func TestOrderedTaskList(t *testing.T) {
+	r, err := NewTermRenderer(WithStandardStyle("dark"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Render("3. [x] alpha\n4. plain\n5. [ ] beta\n\n- [x] gamma\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, line := range strings.Split(xansi.Strip(got), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	want := "3. [✓] alpha\n4. plain\n5. [ ] beta\n[✓] gamma"
+	if got := strings.Join(lines, "\n"); got != want {
+		t.Fatalf("rendered list = %q, want %q", got, want)
+	}
 }
 
 func TestWithEmoji(t *testing.T) {
