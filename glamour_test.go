@@ -111,6 +111,47 @@ func TestWithPreservedNewLines(t *testing.T) {
 	golden.RequireEqual(t, []byte(b))
 }
 
+func TestListItemSoftLineBreaks(t *testing.T) {
+	const in = "1. alpha beta gamma\n   delta epsilon zeta\n2. second item here with\n   a continuation line\n\n" +
+		"- bullet item alpha beta\n  gamma delta epsilon\n"
+
+	render := func(opts ...TermRendererOption) string {
+		t.Helper()
+		opts = append([]TermRendererOption{WithStandardStyle(styles.NoTTYStyle), WithWordWrap(100)}, opts...)
+		r, err := NewTermRenderer(opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := r.Render(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(out, "\n")
+		for i, l := range lines {
+			lines[i] = strings.TrimSpace(l)
+		}
+		return strings.Join(lines, "\n")
+	}
+
+	out := render()
+	for _, want := range []string{
+		"1. alpha beta gamma delta epsilon zeta",
+		"2. second item here with a continuation line",
+		"• bullet item alpha beta gamma delta epsilon",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("soft line break not reflowed, missing %q in:\n%s", want, out)
+		}
+	}
+
+	out = render(WithPreservedNewLines())
+	for _, want := range []string{"1. alpha beta gamma\n", "• bullet item alpha beta\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("newline not preserved, missing %q in:\n%s", want, out)
+		}
+	}
+}
+
 func TestStyles(t *testing.T) {
 	_, err := NewTermRenderer()
 	if err != nil {

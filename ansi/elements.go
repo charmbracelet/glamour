@@ -172,8 +172,18 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		n := node.(*ast.Text)
 		s := string(n.Segment.Value(source))
 
-		if n.HardLineBreak() || n.SoftLineBreak() {
+		switch {
+		case n.HardLineBreak():
 			s += "\n"
+		case n.SoftLineBreak():
+			// A soft line break is a space unless newlines are preserved.
+			// Paragraphs do this when they finish, but list item text is
+			// rendered without a paragraph element, so do it here.
+			if ctx.options.PreserveNewLines {
+				s += "\n"
+			} else {
+				s += " "
+			}
 		}
 		return Element{
 			Renderer: &BaseElement{
