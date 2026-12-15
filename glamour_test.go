@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/glamour/v2/ansi"
 	"charm.land/glamour/v2/styles"
 	"github.com/charmbracelet/x/exp/golden"
 )
@@ -108,6 +109,47 @@ func TestWithPreservedNewLines(t *testing.T) {
 	}
 
 	golden.RequireEqual(t, []byte(b))
+}
+
+func TestListItemSoftLineBreaks(t *testing.T) {
+	const in = "1. alpha beta gamma\n   delta epsilon zeta\n2. second item here with\n   a continuation line\n\n" +
+		"- bullet item alpha beta\n  gamma delta epsilon\n"
+
+	render := func(opts ...TermRendererOption) string {
+		t.Helper()
+		opts = append([]TermRendererOption{WithStandardStyle(styles.NoTTYStyle), WithWordWrap(100)}, opts...)
+		r, err := NewTermRenderer(opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := r.Render(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(out, "\n")
+		for i, l := range lines {
+			lines[i] = strings.TrimSpace(l)
+		}
+		return strings.Join(lines, "\n")
+	}
+
+	out := render()
+	for _, want := range []string{
+		"1. alpha beta gamma delta epsilon zeta",
+		"2. second item here with a continuation line",
+		"• bullet item alpha beta gamma delta epsilon",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("soft line break not reflowed, missing %q in:\n%s", want, out)
+		}
+	}
+
+	out = render(WithPreservedNewLines())
+	for _, want := range []string{"1. alpha beta gamma\n", "• bullet item alpha beta\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("newline not preserved, missing %q in:\n%s", want, out)
+		}
+	}
 }
 
 func TestStyles(t *testing.T) {
@@ -245,6 +287,80 @@ func TestTableAscii(t *testing.T) {
 	nonAsciiChars := nonAsciiRegexp.FindAllString(result, -1)
 	if len(nonAsciiChars) > 0 {
 		t.Errorf("Non-ASCII characters found in output: %v", nonAsciiChars)
+	}
+}
+
+func TestWithHyperlinkModeInline(t *testing.T) {
+	r, err := NewTermRenderer(
+		WithHyperlinkMode(ansi.HyperlinkModeInline),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b, err := r.Render("[click here](https://charm.land)")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// the URL should not be printed as text
+	if strings.Contains(b, "https://charm.land\x1b]8;;\a") && strings.Contains(b, "https://charm.land https://charm.land") {
+		t.Errorf("expected URL to be hidden, got: %q", b)
+	}
+	// link text should be wrapped in an OSC 8 hyperlink
+	if !strings.Contains(b, "\x1b]8;") || !strings.Contains(b, "click here") {
+		t.Errorf("expected OSC 8 hyperlink around link text, got: %q", b)
+	}
+	// link text should be underlined (SGR 4)
+	if !strings.Contains(b, "\x1b[4m") {
+		t.Errorf("expected link text to be underlined, got: %q", b)
+	}
+}
+
+func TestWithHyperlinkModeInlineWithBase(t *testing.T) {
+	r, err := NewTermRenderer(
+		WithHyperlinkMode(ansi.HyperlinkModeInline),
+		WithBaseURL("https://charm.land"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b, err := r.Render("[click here](/libs)")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// the URL should not be printed as text
+	if strings.Contains(b, "https://charm.land/libs\x1b]8;;\a") && strings.Contains(b, "https://charm.land/libs https://charm.land/libs") {
+		t.Errorf("expected URL to be hidden, got: %q", b)
+	}
+	// link text should be wrapped in an OSC 8 hyperlink
+	if !strings.Contains(b, "\x1b]8;") || !strings.Contains(b, "click here") {
+		t.Errorf("expected OSC 8 hyperlink around link text, got: %q", b)
+	}
+	// link text should be underlined (SGR 4)
+	if !strings.Contains(b, "\x1b[4m") {
+		t.Errorf("expected link text to be underlined, got: %q", b)
+	}
+}
+
+func TestWithHyperlinkModeAuto(t *testing.T) {
+	r, err := NewTermRenderer(
+		WithHyperlinkMode(ansi.HyperlinkModeAuto),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b, err := r.Render("[click here](https://charm.land)")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// the URL should be printed as text after the link text
+	if !strings.Contains(b, "click here") || !strings.Contains(b, "https://charm.land") {
+		t.Errorf("expected link text and URL in output, got: %q", b)
 	}
 }
 
