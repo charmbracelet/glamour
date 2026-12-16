@@ -16,6 +16,7 @@ type TableElement struct {
 	table    *astext.Table
 	header   []string
 	row      []string
+	rowCount int
 	source   []byte
 
 	tableImages []tableLink
@@ -79,7 +80,7 @@ func (e *TableElement) setStyles(ctx RenderContext) {
 		ctx.table.lipgloss.BaseStyle(baseStyle)
 	}
 
-	ctx.table.lipgloss = ctx.table.lipgloss.StyleFunc(func(_, col int) lipgloss.Style {
+	ctx.table.lipgloss = ctx.table.lipgloss.StyleFunc(func(row, col int) lipgloss.Style {
 		st := lipgloss.NewStyle().Inline(false)
 		// Default Styles
 		st = st.Margin(0, 1)
@@ -87,6 +88,9 @@ func (e *TableElement) setStyles(ctx RenderContext) {
 		// Override with custom styles
 		if m := ctx.options.Styles.Table.Margin; m != nil {
 			st = st.Padding(0, int(*m))
+		}
+		if rs := ctx.options.Styles.Table.RowSpacing; rs != nil && *rs > 0 && row >= 0 && row < ctx.table.rowCount-1 {
+			st = st.PaddingBottom(int(*rs))
 		}
 		switch e.table.Alignments[col] {
 		case astext.AlignLeft:
@@ -127,6 +131,7 @@ func (e *TableElement) setBorders(ctx RenderContext) {
 func (e *TableElement) Finish(_ io.Writer, ctx RenderContext) error {
 	defer func() {
 		ctx.table.lipgloss = nil
+		ctx.table.rowCount = 0
 		ctx.table.tableImages = nil
 		ctx.table.tableLinks = nil
 	}()
@@ -158,6 +163,7 @@ func (e *TableRowElement) Finish(_ io.Writer, ctx RenderContext) error {
 
 	ctx.table.lipgloss.Row(ctx.table.row...)
 	ctx.table.row = []string{}
+	ctx.table.rowCount++
 	return nil
 }
 

@@ -249,6 +249,295 @@ func TestTableAscii(t *testing.T) {
 	}
 }
 
+func TestTableRowSpacing(t *testing.T) {
+	t.Parallel()
+
+	multiRow := strings.TrimSpace(`
+| Header A | Header B |
+| -------- | -------- |
+| Cell 1   | Cell 2   |
+| Cell 3   | Cell 4   |
+| Cell 5   | Cell 6   |
+`)
+
+	t.Run("default omits blank lines", func(t *testing.T) {
+		t.Parallel()
+
+		style := styles.ASCIIStyleConfig
+		r, err := NewTermRenderer(WithStyles(style), WithWordWrap(40))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.Render(multiRow)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		zero := uint(0)
+		styleZero := styles.ASCIIStyleConfig
+		styleZero.Table.RowSpacing = &zero
+		rZero, err := NewTermRenderer(WithStyles(styleZero), WithWordWrap(40))
+		if err != nil {
+			t.Fatal(err)
+		}
+		gotZero, err := rZero.Render(multiRow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != gotZero {
+			t.Errorf("row_spacing=0 differed from default:\ndefault:\n%s\nzero:\n%s", got, gotZero)
+		}
+	})
+
+	t.Run("spacing 1 inserts blank line with column separator between body rows", func(t *testing.T) {
+		t.Parallel()
+
+		spacing := uint(1)
+		style := styles.ASCIIStyleConfig
+		style.Table.RowSpacing = &spacing
+
+		r, err := NewTermRenderer(WithStyles(style), WithWordWrap(40))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.Render(multiRow)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		lines := strings.Split(strings.Trim(got, "\n"), "\n")
+		// Expected non-empty table lines:
+		// 0: Header A | Header B
+		// 1: ---------+---------
+		// 2: Cell 1   | Cell 2
+		// 3:          |          (spacer)
+		// 4: Cell 3   | Cell 4
+		// 5:          |          (spacer)
+		// 6: Cell 5   | Cell 6
+		// (plus trailing blank document line if any — trim outer blank lines)
+		var tableLines []string
+		for _, l := range lines {
+			if strings.TrimSpace(l) != "" {
+				tableLines = append(tableLines, l)
+			}
+		}
+		if len(tableLines) != 7 {
+			t.Fatalf("expected 7 table lines, got %d:\n%s", len(tableLines), got)
+		}
+		if !strings.Contains(tableLines[2], "Cell 1") {
+			t.Errorf("line 2 should contain Cell 1, got %q", tableLines[2])
+		}
+		if strings.TrimSpace(tableLines[3]) != "|" {
+			t.Errorf("line 3 should be a blank spacer keeping column separator '|', got %q", tableLines[3])
+		}
+		if !strings.Contains(tableLines[4], "Cell 3") {
+			t.Errorf("line 4 should contain Cell 3, got %q", tableLines[4])
+		}
+		if strings.TrimSpace(tableLines[5]) != "|" {
+			t.Errorf("line 5 should be a blank spacer keeping column separator '|', got %q", tableLines[5])
+		}
+		if !strings.Contains(tableLines[6], "Cell 5") {
+			t.Errorf("line 6 should contain Cell 5, got %q", tableLines[6])
+		}
+	})
+
+	t.Run("spacing 2 inserts two blank lines between body rows", func(t *testing.T) {
+		t.Parallel()
+
+		spacing := uint(2)
+		style := styles.ASCIIStyleConfig
+		style.Table.RowSpacing = &spacing
+
+		r, err := NewTermRenderer(WithStyles(style), WithWordWrap(40))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.Render(multiRow)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var tableLines []string
+		for _, l := range strings.Split(got, "\n") {
+			if strings.TrimSpace(l) != "" {
+				tableLines = append(tableLines, l)
+			}
+		}
+		if len(tableLines) != 9 {
+			t.Fatalf("expected 9 table lines, got %d:\n%s", len(tableLines), got)
+		}
+		for _, idx := range []int{3, 4, 6, 7} {
+			if strings.TrimSpace(tableLines[idx]) != "|" {
+				t.Errorf("line %d should be spacer '|', got %q", idx, tableLines[idx])
+			}
+		}
+	})
+
+	t.Run("single row adds no trailing blank line", func(t *testing.T) {
+		t.Parallel()
+
+		singleRow := strings.TrimSpace(`
+| Header A | Header B |
+| -------- | -------- |
+| Only 1   | Only 2   |
+`)
+		spacing := uint(1)
+		style := styles.ASCIIStyleConfig
+		style.Table.RowSpacing = &spacing
+
+		rSpaced, err := NewTermRenderer(WithStyles(style), WithWordWrap(40))
+		if err != nil {
+			t.Fatal(err)
+		}
+		gotSpaced, err := rSpaced.Render(singleRow)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		rPlain, err := NewTermRenderer(WithStyles(styles.ASCIIStyleConfig), WithWordWrap(40))
+		if err != nil {
+			t.Fatal(err)
+		}
+		gotPlain, err := rPlain.Render(singleRow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gotSpaced != gotPlain {
+			t.Errorf("single-row table should match unspaced output:\nwant:\n%s\ngot:\n%s", gotPlain, gotSpaced)
+		}
+	})
+
+	t.Run("wrapped multiline cells preserve spacer", func(t *testing.T) {
+		t.Parallel()
+
+		wrapped := strings.TrimSpace(`
+| Column A | Column B |
+| -------- | -------- |
+| First row with a longer sentence that wraps across lines. | Short cell. |
+| Second row with another paragraph of text to wrap. | Final cell. |
+`)
+		spacing := uint(1)
+		style := styles.ASCIIStyleConfig
+		style.Table.RowSpacing = &spacing
+
+		r, err := NewTermRenderer(WithStyles(style), WithWordWrap(44))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.Render(wrapped)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var tableLines []string
+		for _, l := range strings.Split(got, "\n") {
+			if strings.TrimSpace(l) != "" {
+				tableLines = append(tableLines, l)
+			}
+		}
+		spacerIdx := -1
+		secondRowIdx := -1
+		for i, l := range tableLines {
+			if strings.TrimSpace(l) == "|" {
+				spacerIdx = i
+			}
+			if strings.Contains(l, "Second row") {
+				secondRowIdx = i
+			}
+		}
+		if spacerIdx == -1 || secondRowIdx == -1 || spacerIdx != secondRowIdx-1 {
+			t.Errorf("expected single spacer line immediately before Second row (spacerIdx=%d, secondRowIdx=%d):\n%s", spacerIdx, secondRowIdx, got)
+		}
+	})
+
+	t.Run("json style with margin and alignments", func(t *testing.T) {
+		t.Parallel()
+
+		aligned := strings.TrimSpace(`
+| Left | Center | Right |
+| :--- | :----: | ----: |
+| A1   | B1     | C1    |
+| A2   | B2     | C2    |
+`)
+		styleJSON := []byte(`{
+			"table": {
+				"margin": 2,
+				"center_separator": "+",
+				"column_separator": "|",
+				"row_separator": "-",
+				"row_spacing": 1
+			}
+		}`)
+
+		r, err := NewTermRenderer(WithStylesFromJSONBytes(styleJSON), WithWordWrap(60))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.Render(aligned)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var tableLines []string
+		for _, l := range strings.Split(got, "\n") {
+			if strings.TrimSpace(l) != "" {
+				tableLines = append(tableLines, l)
+			}
+		}
+		if len(tableLines) != 5 {
+			t.Fatalf("expected 5 table lines, got %d:\n%s", len(tableLines), got)
+		}
+		if strings.Count(tableLines[3], "|") != 2 || strings.Trim(tableLines[3], " |") != "" {
+			t.Errorf("line 3 should be a spacer with two '|' column separators, got %q", tableLines[3])
+		}
+	})
+
+	t.Run("consecutive tables reset row count", func(t *testing.T) {
+		t.Parallel()
+
+		twoTables := strings.TrimSpace(`
+| A | B |
+| - | - |
+| 1 | 2 |
+| 3 | 4 |
+
+| C | D |
+| - | - |
+| 5 | 6 |
+`)
+		spacing := uint(1)
+		style := styles.ASCIIStyleConfig
+		style.Table.RowSpacing = &spacing
+
+		r, err := NewTermRenderer(WithStyles(style), WithWordWrap(40))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.Render(twoTables)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var tableLines []string
+		for _, l := range strings.Split(got, "\n") {
+			if strings.TrimSpace(l) != "" {
+				tableLines = append(tableLines, l)
+			}
+		}
+		// First table: header, rule, row 1, spacer, row 2 (5 lines).
+		// Second table (single row): header, rule, row 1 (3 lines, no spacer).
+		if len(tableLines) != 8 {
+			t.Fatalf("expected 8 table lines across both tables, got %d:\n%s", len(tableLines), got)
+		}
+		if strings.TrimSpace(tableLines[3]) != "|" {
+			t.Errorf("expected spacer at line 3 of first table, got %q", tableLines[3])
+		}
+		if !strings.Contains(tableLines[7], "5") {
+			t.Errorf("expected second table's single row to be last line without trailing spacer, got %q", tableLines[7])
+		}
+	})
+}
+
 func TestWithHyperlinkModeInline(t *testing.T) {
 	r, err := NewTermRenderer(
 		WithHyperlinkMode(ansi.HyperlinkModeInline),
