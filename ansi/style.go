@@ -91,6 +91,7 @@ type StyleTable struct {
 	CenterSeparator *string `json:"center_separator,omitempty"`
 	ColumnSeparator *string `json:"column_separator,omitempty"`
 	RowSeparator    *string `json:"row_separator,omitempty"`
+	RowSpacing      *uint   `json:"row_spacing,omitempty"`
 }
 
 // StyleConfig is used to configure the styling behavior of an ANSIRenderer.
