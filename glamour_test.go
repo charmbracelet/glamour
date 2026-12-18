@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -169,6 +170,29 @@ func TestCustomStyle(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestStylePathHomeExpansion(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	style, err := os.ReadFile("testdata/custom.style")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "custom.style"), style, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := NewTermRenderer(WithStylePath("~/custom.style")); err != nil {
+		t.Errorf("WithStylePath with ~/ path: %v", err)
+	}
+	if _, err := NewTermRenderer(WithStylesFromJSONFile("~/custom.style")); err != nil {
+		t.Errorf("WithStylesFromJSONFile with ~/ path: %v", err)
+	}
+	if _, err := NewTermRenderer(WithStylePath("~/missing.style")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing ~/ path: got %v, want not-exist error", err)
 	}
 }
 

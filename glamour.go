@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/yuin/goldmark"
 	emoji "github.com/yuin/goldmark-emoji"
@@ -125,6 +127,23 @@ func WithEnvironmentConfig() TermRendererOption {
 	return WithStylePath(getEnvironmentStyle())
 }
 
+// expandHomePath expands a leading "~" in path to the user's home directory.
+// Paths read from config files don't go through a shell, so nothing else
+// expands them.
+func expandHomePath(path string) string {
+	if path != "~" && !strings.HasPrefix(path, "~/") && !strings.HasPrefix(path, "~"+string(filepath.Separator)) {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+	if path == "~" {
+		return home
+	}
+	return filepath.Join(home, path[2:])
+}
+
 // WithStylePath sets a TermRenderer's style from stylePath. stylePath is first
 // interpreted as a filename. If no such file exists, it is re-interpreted as a
 // standard style.
@@ -132,7 +151,7 @@ func WithStylePath(stylePath string) TermRendererOption {
 	return func(tr *TermRenderer) error {
 		styles, err := getDefaultStyle(stylePath)
 		if err != nil {
-			jsonBytes, err := os.ReadFile(stylePath)
+			jsonBytes, err := os.ReadFile(expandHomePath(stylePath))
 			if err != nil {
 				return fmt.Errorf("glamour: error reading file: %w", err)
 			}
@@ -163,7 +182,7 @@ func WithStylesFromJSONBytes(jsonBytes []byte) TermRendererOption {
 // WithStylesFromJSONFile sets a TermRenderer's styles from a JSON file.
 func WithStylesFromJSONFile(filename string) TermRendererOption {
 	return func(tr *TermRenderer) error {
-		jsonBytes, err := os.ReadFile(filename)
+		jsonBytes, err := os.ReadFile(expandHomePath(filename))
 		if err != nil {
 			return fmt.Errorf("glamour: error reading file: %w", err)
 		}
