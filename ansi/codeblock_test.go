@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/util"
@@ -83,4 +84,93 @@ func TestCodeBlockChromaStyleBadColor(t *testing.T) {
 			}
 		})
 	}
+}
+
+func renderCodeBlockSource(s StyleConfig, src string) (string, error) {
+	md := goldmark.New()
+	ar := NewRenderer(Options{WordWrap: 80, Styles: s})
+	md.SetRenderer(renderer.NewRenderer(
+		renderer.WithNodeRenderers(util.Prioritized(ar, 1000))))
+
+	var buf bytes.Buffer
+	err := md.Convert([]byte(src), &buf)
+	return buf.String(), err
+}
+
+// TestCodeBlockIndentToken verifies that CodeBlockElement honors IndentToken
+// for both fallback (unhighlighted) and chroma-highlighted code blocks while
+// preserving the default space indent when IndentToken is unset.
+func TestCodeBlockIndentToken(t *testing.T) {
+	uintPtr := func(u uint) *uint { return &u }
+	strPtr := func(s string) *string { return &s }
+
+	const md = "```go\nline1\nline2\n```\n"
+
+	t.Run("fallback with indent token", func(t *testing.T) {
+		var s StyleConfig
+		s.CodeBlock.Indent = uintPtr(1)
+		s.CodeBlock.IndentToken = strPtr("| ")
+
+		got, err := renderCodeBlockSource(s, md)
+		if err != nil {
+			t.Fatalf("render failed: %v", err)
+		}
+		for _, want := range []string{"| line1", "| line2"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("expected %q in output, got %q", want, got)
+			}
+		}
+	})
+
+	t.Run("chroma with indent token", func(t *testing.T) {
+		s := chromaTestStyle("#ff0000")
+		s.CodeBlock.Indent = uintPtr(1)
+		s.CodeBlock.IndentToken = strPtr("│ ")
+
+		got, err := renderCodeBlockSource(s, md)
+		if err != nil {
+			t.Fatalf("render failed: %v", err)
+		}
+		if !strings.Contains(got, "38;5;196") {
+			t.Errorf("expected chroma color in output, got %q", got)
+		}
+		plain := xansi.Strip(got)
+		for _, want := range []string{"│ line1", "│ line2"} {
+			if !strings.Contains(plain, want) {
+				t.Errorf("expected %q in stripped output, got %q", want, plain)
+			}
+		}
+	})
+
+	t.Run("default space when indent token unset", func(t *testing.T) {
+		var s StyleConfig
+		s.CodeBlock.Indent = uintPtr(2)
+
+		got, err := renderCodeBlockSource(s, md)
+		if err != nil {
+			t.Fatalf("render failed: %v", err)
+		}
+		for _, want := range []string{"  line1", "  line2"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("expected %q in output, got %q", want, got)
+			}
+		}
+	})
+
+	t.Run("empty indent token emits no prefix", func(t *testing.T) {
+		var s StyleConfig
+		s.CodeBlock.Indent = uintPtr(2)
+		s.CodeBlock.IndentToken = strPtr("")
+
+		got, err := renderCodeBlockSource(s, md)
+		if err != nil {
+			t.Fatalf("render failed: %v", err)
+		}
+		if strings.Contains(got, "  line1") {
+			t.Errorf("expected empty indent token not to emit spaces, got %q", got)
+		}
+		if !strings.Contains(got, "\nline1") {
+			t.Errorf("expected unindented line1 in output, got %q", got)
+		}
+	})
 }

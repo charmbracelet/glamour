@@ -123,8 +123,13 @@ func (e *CodeBlockElement) Render(w io.Writer, ctx RenderContext) error {
 		style = styles.Get(rules.Theme)
 	}
 
+	ic := " "
+	if rules.IndentToken != nil {
+		ic = *rules.IndentToken
+	}
+	indentCell := styleText(bs.Current().Style.StylePrimitive, ic)
 	iw := NewIndentWriter(w, int(indentation+margin), func(_ io.Writer) {
-		_, _ = renderText(w, bs.Current().Style.StylePrimitive, " ")
+		_, _ = io.WriteString(w, indentCell)
 	})
 	defer iw.Close() //nolint:errcheck
 
