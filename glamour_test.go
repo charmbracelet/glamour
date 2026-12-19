@@ -90,6 +90,34 @@ func TestWithEmoji(t *testing.T) {
 	}
 }
 
+func TestModuleVersionsAreNotEmailLinks(t *testing.T) {
+	r, err := NewTermRenderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, input := range []string{
+		"golang.org/x/net@v0.0.0-20210326060303-6b1517762897",
+		"apk-mitm@1.1.0",
+	} {
+		output, err := r.Render(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(output, "mailto:") {
+			t.Errorf("%q was rendered as an email link: %q", input, output)
+		}
+	}
+
+	output, err := r.Render("user@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output, "mailto:user@example.com") {
+		t.Errorf("ordinary email was not rendered as an email link: %q", output)
+	}
+}
+
 func TestWithPreservedNewLines(t *testing.T) {
 	r, err := NewTermRenderer(
 		WithPreservedNewLines(),
