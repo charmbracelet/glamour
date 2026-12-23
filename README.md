@@ -62,10 +62,8 @@ fmt.Print(out)
 
 ### Color Downsampling
 
-Since the renderer is designed to be "pure" and always produce the same output
-for the same input, it doesn't have access to the terminal's capabilities. This
-means that color downsampling is not performed by default. In this case, use [Lip Gloss][lipgloss]
-to perform downsampling before rendering:
+The renderer doesn't detect the terminal's capabilities. Use [Lip Gloss][lipgloss]
+to downsample the rendered output for your terminal:
 
 ```go
 import (
@@ -88,6 +86,28 @@ lipgloss.Print(out)
 ```
 
 [lipgloss]: https://github.com/charmbracelet/lipgloss
+
+### Reproducible Code Block Colors
+
+Code blocks use Chroma's `terminal256` formatter by default. In Chroma v2,
+equally close indexed palette colors can be selected in a different order between
+renders. If you need identical escape sequences for snapshots, select the
+24-bit `terminal16m` formatter explicitly:
+
+```go
+r, err := glamour.NewTermRenderer(
+    glamour.WithStandardStyle("dark"),
+    glamour.WithChromaFormatter("terminal16m"),
+)
+if err != nil {
+    // handle error
+}
+out, err := r.Render(in)
+```
+
+This option controls code block highlighting. It emits truecolor escape sequences;
+use Lip Gloss to downsample the final output when displaying it on a terminal
+with fewer colors. Snapshot the output before that terminal-specific step.
 
 ## Styles
 
