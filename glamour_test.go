@@ -249,6 +249,45 @@ func TestTableAscii(t *testing.T) {
 	}
 }
 
+func TestTableLinkEmoji(t *testing.T) {
+	tests := []struct {
+		name  string
+		label string
+		emoji bool
+		want  string
+	}{
+		{name: "emoji only", label: ":rocket:", emoji: true, want: "🚀"},
+		{name: "text and emoji", label: "Deploy :rocket:", emoji: true, want: "Deploy 🚀"},
+		{name: "emphasis", label: "*Deploy :rocket:*", emoji: true, want: "Deploy 🚀"},
+		{name: "emoji disabled", label: ":rocket:", want: ":rocket:"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var opts []TermRendererOption
+			if tc.emoji {
+				opts = append(opts, WithEmoji())
+			}
+			r, err := NewTermRenderer(opts...)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			md := fmt.Sprintf("| Status |\n| --- |\n| [%s](https://example.com) |", tc.label)
+			got, err := r.Render(md)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for _, want := range []string{tc.want + "[1]", "[1]: " + tc.want} {
+				if !strings.Contains(got, want) {
+					t.Errorf("expected %q in rendered table, got:\n%s", want, got)
+				}
+			}
+		})
+	}
+}
+
 func TestWithHyperlinkModeInline(t *testing.T) {
 	r, err := NewTermRenderer(
 		WithHyperlinkMode(ansi.HyperlinkModeInline),
