@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-
-	"charm.land/lipgloss/v2"
 )
 
 // BlockElement provides a render buffer for children of a block element.
@@ -32,23 +30,9 @@ func (e *BlockElement) Render(w io.Writer, ctx RenderContext) error {
 func (e *BlockElement) Finish(w io.Writer, ctx RenderContext) error {
 	bs := ctx.blockStack
 
-	if e.Margin { //nolint: nestif
-		s := lipgloss.Wrap(
-			bs.Current().Block.String(),
-			int(bs.Width(ctx)),
-			" ,.;-+|",
-		)
-
-		mw := NewMarginWriter(ctx, w, bs.Current().Style)
-		defer mw.Close() //nolint:errcheck
-		if _, err := io.WriteString(mw, s); err != nil {
-			return fmt.Errorf("glamour: error writing to writer: %w", err)
-		}
-
-		if e.Newline {
-			if _, err := io.WriteString(mw, "\n"); err != nil {
-				return fmt.Errorf("glamour: error writing to writer: %w", err)
-			}
+	if e.Margin {
+		if err := writeWithMargin(w, ctx, bs.Current().Style, bs.Current().Block.String(), " ,.;-+|", e.Newline); err != nil {
+			return err
 		}
 	} else {
 		_, err := bs.Parent().Block.Write(bs.Current().Block.Bytes())
