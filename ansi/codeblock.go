@@ -3,6 +3,7 @@ package ansi
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/alecthomas/chroma/v3"
 	"github.com/alecthomas/chroma/v3/formatters"
@@ -23,6 +24,9 @@ const (
 type CodeBlockElement struct {
 	Code     string
 	Language string
+
+	// open reports that more code may follow.
+	open bool
 }
 
 func chromaStyle(style StylePrimitive) string {
@@ -129,8 +133,7 @@ func (e *CodeBlockElement) Render(w io.Writer, ctx RenderContext) error {
 	if style != nil {
 		_, _ = renderText(iw, bs.Current().Style.StylePrimitive, rules.BlockPrefix)
 
-		err := highlight(iw, e.Code, e.Language, formatter, style)
-		if err != nil {
+		if err := e.highlight(iw, ctx, formatter, style); err != nil {
 			return fmt.Errorf("glamour: error highlighting code: %w", err)
 		}
 		_, _ = renderText(iw, bs.Current().Style.StylePrimitive, rules.BlockSuffix)
@@ -144,6 +147,27 @@ func (e *CodeBlockElement) Render(w io.Writer, ctx RenderContext) error {
 	}
 
 	return el.Render(iw, ctx)
+}
+
+// highlight writes the code to w, a chunk at a time if more may follow.
+func (e *CodeBlockElement) highlight(w io.Writer, ctx RenderContext, formatter string, style *chroma.Style) error {
+	if !e.open {
+		return highlight(w, e.Code, e.Language, formatter, style)
+	}
+	for _, chunk := range codeChunks(e.Code, e.Language) {
+		result, err := ctx.cache.do(cacheKey{"code " + e.Language, chunk}, func() (cached, error) {
+			var out strings.Builder
+			err := highlight(&out, chunk, e.Language, formatter, style)
+			return cached{output: out.String()}, err
+		})
+		if err != nil {
+			return err
+		}
+		if _, err := io.WriteString(w, result.output); err != nil {
+			return fmt.Errorf("glamour: error writing to writer: %w", err)
+		}
+	}
+	return nil
 }
 
 // highlight writes code to w, colored with style. It chooses the lexer and

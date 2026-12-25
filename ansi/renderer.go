@@ -172,6 +172,12 @@ func (r *ANSIRenderer) renderNode(w util.BufWriter, source []byte, node ast.Node
 		return ast.WalkContinue, nil
 	}
 
+	if entering && node.Kind() == ast.KindDocument {
+		// Clear what the last document left, which is more if it failed.
+		*bs, *r.context.table = nil, TableElement{}
+		*r.context.pendingImages, *r.context.graphicsCommands = nil, nil
+	}
+
 	e := r.NewElement(node, source)
 	if entering { //nolint: nestif
 		// everything below the Document element gets rendered into a block buffer
@@ -185,6 +191,10 @@ func (r *ANSIRenderer) renderNode(w util.BufWriter, source []byte, node ast.Node
 			if err != nil {
 				return ast.WalkStop, fmt.Errorf("glamour: error rendering: %w", err)
 			}
+		}
+		if r.context.cache != nil && node.Kind() == ast.KindDocument {
+			r.context.cache.begin(node, source)
+			return ast.WalkSkipChildren, r.renderBlocks(w, source, node)
 		}
 	} else {
 		// everything below the Document element gets rendered into a block buffer

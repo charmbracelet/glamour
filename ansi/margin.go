@@ -19,27 +19,30 @@ type MarginWriter struct {
 
 // NewMarginWriter returns a new MarginWriter.
 func NewMarginWriter(ctx RenderContext, w io.Writer, rules StyleBlock) *MarginWriter {
-	bs := ctx.blockStack
+	indent, padding, depth := marginCells(ctx, rules)
+	pw := NewPaddingWriter(w, int(ctx.blockStack.Width(ctx)), nil)
+	pw.style, pw.depth = padding, depth
+	return &MarginWriter{iw: newIndentRunWriter(pw, w, indent)}
+}
 
-	var indentation uint
-	var margin uint
+// marginCells returns the indentation of a block, and the style and depth of
+// its padding.
+func marginCells(ctx RenderContext, rules StyleBlock) (indent string, padding StylePrimitive, depth int) {
+	bs := ctx.blockStack
+	n := 0
 	if rules.Indent != nil {
-		indentation = *rules.Indent
+		n += int(*rules.Indent)
 	}
 	if rules.Margin != nil {
-		margin = *rules.Margin
+		n += int(*rules.Margin)
 	}
-
-	pw := NewPaddingWriter(w, int(bs.Width(ctx)), nil)
-	pw.style, pw.depth = rules.StylePrimitive, bs.Len()
-
 	parent := bs.Parent().Style.StylePrimitive
-	n := int(indentation + margin)
-	indent := styledBlanks(parent, n, bs.Len())
 	if rules.IndentToken != nil {
 		indent = strings.Repeat(styleText(parent, *rules.IndentToken), n)
+	} else {
+		indent = styledBlanks(parent, n, bs.Len())
 	}
-	return &MarginWriter{iw: newIndentRunWriter(pw, w, indent)}
+	return indent, rules.StylePrimitive, bs.Len()
 }
 
 // styledBlanks styles n blanks as one run, as styling each multiplies the size

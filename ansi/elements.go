@@ -332,32 +332,21 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	// Code
 	case ast.KindFencedCodeBlock:
 		n := node.(*ast.FencedCodeBlock)
-		l := n.Lines().Len()
-		s := ""
-		for i := 0; i < l; i++ {
-			line := n.Lines().At(i)
-			s += string(line.Value(source))
-		}
 		return Element{
 			Entering: "\n",
 			Renderer: &CodeBlockElement{
-				Code:     s,
+				Code:     string(n.Lines().Value(source)),
 				Language: string(n.Language(source)),
+				open:     ctx.cache != nil && node == ctx.cache.open,
 			},
 		}
 
 	case ast.KindCodeBlock:
 		n := node.(*ast.CodeBlock)
-		l := n.Lines().Len()
-		s := ""
-		for i := 0; i < l; i++ {
-			line := n.Lines().At(i)
-			s += string(line.Value(source))
-		}
 		return Element{
 			Entering: "\n",
 			Renderer: &CodeBlockElement{
-				Code: s,
+				Code: string(n.Lines().Value(source)),
 			},
 		}
 
@@ -473,6 +462,10 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		// handled by KindListItem
 		return Element{}
 	case ast.KindTextBlock:
+		return Element{}
+
+	// Not displayed
+	case ast.KindLinkReferenceDefinition:
 		return Element{}
 
 	case east.KindEmoji:
