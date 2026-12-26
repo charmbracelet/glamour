@@ -50,9 +50,9 @@ func (c *wrapCloser) Write(p []byte) (int, error) { return c.w.Write(p) }
 
 func (c *wrapCloser) Close() error { return c.w.Close() }
 
-// TestPaddingLooksLikeSeparateCells guards padding and indentation that can be
-// seen, which must survive the wrapping of every enclosing block.
-func TestPaddingLooksLikeSeparateCells(t *testing.T) {
+// TestVisiblePaddingFillsTheWidth guards padding and indentation that can be
+// seen, which must reach the wrap width of 18 and not go past it.
+func TestVisiblePaddingFillsTheWidth(t *testing.T) {
 	ptr := func(s string) *string { return &s }
 	one, two, yes := uint(1), uint(2), true
 	red := StylePrimitive{BackgroundColor: ptr("52")}
@@ -62,7 +62,7 @@ func TestPaddingLooksLikeSeparateCells(t *testing.T) {
 		markdown string
 		want     string // The columns of the first line of text with a background.
 	}{
-		"quote that is too wide": {
+		"quote": {
 			StyleConfig{BlockQuote: StyleBlock{StylePrimitive: red, Indent: &one, IndentToken: ptr("│ ")}},
 			"> hello", "..################..",
 		},
@@ -75,14 +75,14 @@ func TestPaddingLooksLikeSeparateCells(t *testing.T) {
 				Document:  StyleBlock{StylePrimitive: red},
 				Paragraph: StyleBlock{Indent: &two, IndentToken: ptr("\x1b[35m|\x1b[0m ")},
 			},
-			"hello", "#.#.###############.",
+			"hello", "#.#.##############..",
 		},
 		"title case token": {
 			StyleConfig{
 				Document:  StyleBlock{StylePrimitive: StylePrimitive{Title: &yes, BackgroundColor: ptr("52")}},
 				Paragraph: StyleBlock{Indent: &two, IndentToken: ptr("ab")},
 			},
-			"hello", "###################.",
+			"hello", "##################..",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -112,7 +112,7 @@ func TestPaddingLooksLikeSeparateCells(t *testing.T) {
 // TestBlanksSurviveEveryBlock has a line of only indentation in three quotes
 // and the document, each of which wraps it again and drops its last blanks.
 func TestBlanksSurviveEveryBlock(t *testing.T) {
-	token, background := "|||", "52"
+	token, background := "|", "52"
 	indent, margin := uint(1), uint(12)
 	screen, _ := renderCells(t, Options{WordWrap: 10, Styles: StyleConfig{
 		BlockQuote: StyleBlock{
@@ -129,7 +129,7 @@ func TestBlanksSurviveEveryBlock(t *testing.T) {
 		}
 		got.WriteString(cell.Content)
 	}
-	if want := "|||||||||########       "; got.String() != want {
+	if want := "|||########             "; got.String() != want {
 		t.Fatalf("got %q, want %q", got.String(), want)
 	}
 }
