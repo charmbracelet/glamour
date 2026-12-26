@@ -3,6 +3,7 @@ package ansi
 import (
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/alecthomas/chroma/v3"
 	"github.com/alecthomas/chroma/v3/formatters"
@@ -148,7 +149,8 @@ func (e *CodeBlockElement) Render(w io.Writer, ctx RenderContext) error {
 
 // highlight writes code to w, colored with style. It chooses the lexer and
 // the formatter as quick.Highlight does, but takes the style itself rather
-// than the name of a registered one.
+// than the name of a registered one. Code that the lexer cannot handle is
+// written as plain text, so that it does not cost the rest of the document.
 func highlight(w io.Writer, code, language, formatter string, style *chroma.Style) error {
 	l := lexers.Get(language)
 	if l == nil {
@@ -157,19 +159,34 @@ func highlight(w io.Writer, code, language, formatter string, style *chroma.Styl
 	if l == nil {
 		l = lexers.Fallback
 	}
-	l = chroma.Coalesce(l)
 
 	f := formatters.Get(formatter)
 	if f == nil {
 		f = formatters.Fallback
 	}
 
-	it, err := l.Tokenise(code)
+	tokens, err := tokenise(l, code)
 	if err != nil {
-		return fmt.Errorf("glamour: error tokenizing code: %w", err)
+		if tokens, err = tokenise(lexers.Fallback, code); err != nil {
+			return err
+		}
 	}
-	if err := f.Format(w, style, it); err != nil {
+	if err := f.Format(w, style, slices.Values(tokens)); err != nil {
 		return fmt.Errorf("glamour: error formatting code: %w", err)
 	}
 	return nil
+}
+
+// tokenise runs the lexer to its end, as it can panic part way.
+func tokenise(l chroma.Lexer, code string) (tokens []chroma.Token, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("glamour: error tokenizing code: %v", p)
+		}
+	}()
+	it, err := chroma.Coalesce(l).Tokenise(code)
+	if err != nil {
+		return nil, fmt.Errorf("glamour: error tokenizing code: %w", err)
+	}
+	return slices.Collect(it), nil
 }
