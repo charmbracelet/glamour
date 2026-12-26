@@ -133,7 +133,8 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			l++
 			n = n.PreviousSibling()
 		}
-		if node.Parent().(*ast.List).IsOrdered() {
+		ordered := node.Parent().(*ast.List).IsOrdered()
+		if ordered {
 			e = l
 			if node.Parent().(*ast.List).Start != 1 {
 				e += uint(node.Parent().(*ast.List).Start) - 1
@@ -151,18 +152,20 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			node.FirstChild().FirstChild().Kind() == astext.KindTaskCheckBox {
 			nc := node.FirstChild().FirstChild().(*astext.TaskCheckBox)
 
-			return Element{
-				Exiting: post,
-				Renderer: &TaskElement{
-					Checked: nc.IsChecked,
-				},
+			var task ElementRenderer = &TaskElement{Checked: nc.IsChecked}
+			if ordered {
+				task = &CompoundElement{Elements: []ElementRenderer{
+					&ItemElement{IsOrdered: true, Enumeration: e},
+					task,
+				}}
 			}
+			return Element{Exiting: post, Renderer: task}
 		}
 
 		return Element{
 			Exiting: post,
 			Renderer: &ItemElement{
-				IsOrdered:   node.Parent().(*ast.List).IsOrdered(),
+				IsOrdered:   ordered,
 				Enumeration: e,
 			},
 		}
