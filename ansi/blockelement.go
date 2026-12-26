@@ -16,6 +16,9 @@ type BlockElement struct {
 	Style   StyleBlock
 	Margin  bool
 	Newline bool
+
+	// reflow is set when newlines in the block are replaced with spaces.
+	reflow bool
 }
 
 // Render renders a BlockElement.
