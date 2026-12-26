@@ -27,6 +27,8 @@ type RenderContext struct {
 	// document is displayed. These are not part of the rendered document and
 	// must be retrieved via [ANSIRenderer.GraphicsCommands] after rendering.
 	graphicsCommands *[]string
+
+	cache *cache
 }
 
 // NewRenderContext returns a new RenderContext.
