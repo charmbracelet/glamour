@@ -308,16 +308,9 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		isFooterLinks := !ctx.options.InlineTableLinks && isInsideTable(node)
 
 		if isFooterLinks {
-			if text == "" {
-				text = linkDomain(string(n.Destination))
+			if image, err := tableImage(n, source); err == nil {
+				text = linkWithSuffix(image, ctx.table.tableImages)
 			}
-			tl := tableLink{
-				title:    string(n.Title),
-				content:  text,
-				href:     string(n.Destination),
-				linkType: linkTypeImage,
-			}
-			text = linkWithSuffix(tl, ctx.table.tableImages)
 		}
 
 		return Element{

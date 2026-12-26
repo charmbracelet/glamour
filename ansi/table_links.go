@@ -141,18 +141,9 @@ func (e *TableElement) collectLinksAndImages(ctx RenderContext) error {
 			}
 			links = append(links, autoLink)
 		case *ast.Image:
-			content, err := nodeContent(node, e.source)
+			image, err := tableImage(n, e.source)
 			if err != nil {
 				return ast.WalkStop, err
-			}
-			image := tableLink{
-				href:     string(n.Destination),
-				title:    string(n.Title),
-				content:  string(content),
-				linkType: linkTypeImage,
-			}
-			if image.content == "" {
-				image.content = linkDomain(image.href)
 			}
 			images = append(images, image)
 		case *ast.Link:
@@ -178,6 +169,24 @@ func (e *TableElement) collectLinksAndImages(ctx RenderContext) error {
 	ctx.table.tableImages = slice.Uniq(images)
 	ctx.table.tableLinks = slice.Uniq(links)
 	return nil
+}
+
+// Table cells and footers must use the same decoded caption for linkWithSuffix.
+func tableImage(n *ast.Image, source []byte) (tableLink, error) {
+	content, err := nodeContent(n, source)
+	if err != nil {
+		return tableLink{}, err
+	}
+	image := tableLink{
+		href:     string(n.Destination),
+		title:    string(n.Title),
+		content:  string(content),
+		linkType: linkTypeImage,
+	}
+	if image.content == "" {
+		image.content = linkDomain(image.href)
+	}
+	return image, nil
 }
 
 func isInsideTable(node ast.Node) bool {
