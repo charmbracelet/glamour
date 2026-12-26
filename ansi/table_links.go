@@ -13,6 +13,7 @@ import (
 	"charm.land/glamour/v2/internal/autolink"
 	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/slice"
+	east "github.com/yuin/goldmark-emoji/ast"
 	"github.com/yuin/goldmark/ast"
 	astext "github.com/yuin/goldmark/extension/ast"
 )
@@ -196,6 +197,9 @@ func isInsideTable(node ast.Node) bool {
 func nodeContent(node ast.Node, source []byte) ([]byte, error) {
 	var builder bytes.Buffer
 
+	// Image references must match ast.Image.Text, which omits emoji.
+	includeEmoji := node.Kind() == ast.KindLink
+
 	var traverse func(node ast.Node) error
 	traverse = func(node ast.Node) error {
 		for n := node.FirstChild(); n != nil; n = n.NextSibling() {
@@ -203,6 +207,10 @@ func nodeContent(node ast.Node, source []byte) ([]byte, error) {
 			case *ast.Text:
 				if _, err := builder.WriteString(html.UnescapeString(string(nn.Segment.Value(source)))); err != nil {
 					return fmt.Errorf("glamour: error writing text node: %w", err)
+				}
+			case *east.Emoji:
+				if includeEmoji {
+					builder.WriteString(string(nn.Value.Unicode))
 				}
 			default:
 				if err := traverse(nn); err != nil {
