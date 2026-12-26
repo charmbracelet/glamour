@@ -72,7 +72,7 @@ func (s BlockStack) IndentWidth() uint {
 		if v.Style.IndentToken != nil {
 			tokenWidth = ansi.StringWidth(*v.Style.IndentToken)
 		}
-		i += *v.Style.Indent * uint(tokenWidth) //nolint:gosec
+		i += *v.Style.Indent * uint(tokenWidth)
 	}
 
 	return i
