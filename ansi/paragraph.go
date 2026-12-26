@@ -9,6 +9,10 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
+// hardLineBreak stands for a hard line break in a paragraph until the other
+// newlines have been replaced with spaces.
+const hardLineBreak = "\x00"
+
 // A ParagraphElement is used to render individual paragraphs.
 type ParagraphElement struct {
 	First bool
@@ -25,6 +29,8 @@ func (e *ParagraphElement) Render(w io.Writer, ctx RenderContext) error {
 	be := BlockElement{
 		Block: &bytes.Buffer{},
 		Style: cascadeStyle(bs.Current().Style, rules, false),
+
+		reflow: !ctx.options.PreserveNewLines,
 	}
 	bs.Push(be)
 
@@ -41,8 +47,9 @@ func (e *ParagraphElement) Finish(w io.Writer, ctx RenderContext) error {
 	mw := NewMarginWriter(ctx, w, rules)
 	if len(strings.TrimSpace(bs.Current().Block.String())) > 0 {
 		blk := bs.Current().Block.String()
-		if !ctx.options.PreserveNewLines {
+		if bs.Current().reflow {
 			blk = strings.ReplaceAll(blk, "\n", " ")
+			blk = strings.ReplaceAll(blk, hardLineBreak, "\n")
 		}
 		flow := lipgloss.Wrap(blk, int(bs.Width(ctx)), "")
 
