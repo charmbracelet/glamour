@@ -209,12 +209,15 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	// Text Elements
 	case ast.KindText:
 		n := node.(*ast.Text)
-		s := string(n.Segment.Value(source))
+		// Decode first, as that would replace the mark of a hard line break.
+		s := unescapeEntities(string(n.Segment.Value(source)))
 		if isInsideTable(n) && startsLine(n, source) {
 			s = strings.TrimLeft(s, " ") // It would indent the new line.
 		}
 
 		switch {
+		case n.HardLineBreak() && ctx.blockStack.Current().reflow:
+			s += hardLineBreak
 		case n.HardLineBreak():
 			s += "\n"
 		case n.SoftLineBreak():
@@ -229,7 +232,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		}
 		return Element{
 			Renderer: &BaseElement{
-				Token: unescapeEntities(s),
+				Token: s,
 				Style: ctx.options.Styles.Text,
 			},
 		}
