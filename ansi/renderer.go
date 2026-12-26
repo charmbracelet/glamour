@@ -52,6 +52,7 @@ type Options struct {
 	WordWrap         int
 	TableWrap        *bool
 	InlineTableLinks bool
+	HideAnchorLinks  bool
 	PreserveNewLines bool
 	Styles           StyleConfig
 	ChromaFormatter  string

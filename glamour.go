@@ -216,6 +216,15 @@ func WithHyperlinkMode(mode ansi.HyperlinkMode) TermRendererOption {
 	}
 }
 
+// WithHiddenAnchorLinks renders links to fragments in the current document
+// as text, even when a base URL is set.
+func WithHiddenAnchorLinks() TermRendererOption {
+	return func(tr *TermRenderer) error {
+		tr.ansiOptions.HideAnchorLinks = true
+		return nil
+	}
+}
+
 // WithEmoji sets a TermRenderer's emoji rendering.
 func WithEmoji() TermRendererOption {
 	return func(tr *TermRenderer) error {

@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"io"
 	"net/url"
+	"strings"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -24,6 +25,10 @@ type LinkElement struct {
 
 // Render renders a LinkElement.
 func (e *LinkElement) Render(w io.Writer, ctx RenderContext) error {
+	if ctx.options.HideAnchorLinks && strings.HasPrefix(e.URL, "#") {
+		e.hyperlink, e.resetHyperlink, e.validURL = "", "", false
+		return e.renderTextPart(w, ctx, false)
+	}
 	// Make OSC 8 hyperlink token.
 	link := resolveRelativeURL(e.BaseURL, e.URL)
 	e.hyperlink, e.resetHyperlink, e.validURL = makeHyperlink(link)
