@@ -34,10 +34,10 @@ func NewMarginWriter(ctx RenderContext, w io.Writer, rules StyleBlock) *MarginWr
 	pw.style, pw.depth = rules.StylePrimitive, bs.Len()
 
 	parent := bs.Parent().Style.StylePrimitive
-	n := int(indentation + margin)
-	indent := styledBlanks(parent, n, bs.Len())
+	indent := styledBlanks(parent, int(indentation+margin), bs.Len())
 	if rules.IndentToken != nil {
-		indent = strings.Repeat(styleText(parent, *rules.IndentToken), n)
+		indent = styledBlanks(parent, int(margin), bs.Len()) +
+			strings.Repeat(styleText(parent, *rules.IndentToken), int(indentation))
 	}
 	return &MarginWriter{iw: newIndentRunWriter(pw, w, indent)}
 }
