@@ -50,9 +50,9 @@ func (c *wrapCloser) Write(p []byte) (int, error) { return c.w.Write(p) }
 
 func (c *wrapCloser) Close() error { return c.w.Close() }
 
-// TestPaddingLooksLikeSeparateCells guards padding and indentation that can be
-// seen, which must survive the wrapping of every enclosing block.
-func TestPaddingLooksLikeSeparateCells(t *testing.T) {
+// TestVisiblePaddingFillsTheWidth guards padding and indentation that can be
+// seen, which must reach the wrap width of 18 and not go past it.
+func TestVisiblePaddingFillsTheWidth(t *testing.T) {
 	ptr := func(s string) *string { return &s }
 	one, two, yes := uint(1), uint(2), true
 	red := StylePrimitive{BackgroundColor: ptr("52")}
@@ -62,7 +62,7 @@ func TestPaddingLooksLikeSeparateCells(t *testing.T) {
 		markdown string
 		want     string // The columns of the first line of text with a background.
 	}{
-		"quote that is too wide": {
+		"quote": {
 			StyleConfig{BlockQuote: StyleBlock{StylePrimitive: red, Indent: &one, IndentToken: ptr("│ ")}},
 			"> hello", "..################..",
 		},

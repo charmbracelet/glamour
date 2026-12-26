@@ -59,31 +59,25 @@ func (s BlockStack) Margin() uint {
 	return i
 }
 
-// IndentWidth returns the number of cells occupied by the current indentation.
-func (s BlockStack) IndentWidth() uint {
-	var i uint
-
-	for _, v := range s {
-		if v.Style.Indent == nil {
-			continue
-		}
-
-		tokenWidth := 1
-		if v.Style.IndentToken != nil {
-			tokenWidth = ansi.StringWidth(*v.Style.IndentToken)
-		}
-		i += *v.Style.Indent * uint(tokenWidth)
-	}
-
-	return i
-}
-
-// Width returns the available rendering width.
+// Width returns the available rendering width, or 0 if there is none left.
 func (s BlockStack) Width(ctx RenderContext) uint {
-	if s.IndentWidth()+s.Margin()*2 > uint(ctx.options.WordWrap) {
-		return 0
+	width := ctx.options.WordWrap
+	for _, v := range s {
+		var indent, margin int
+		if v.Style.Indent != nil {
+			indent = int(*v.Style.Indent)
+		}
+		if v.Style.Margin != nil {
+			margin = int(*v.Style.Margin)
+		}
+		token := 1
+		if v.Style.IndentToken != nil {
+			token = ansi.StringWidth(*v.Style.IndentToken)
+		}
+		// The token is repeated for the left margin as well.
+		width -= (indent+margin)*token + margin
 	}
-	return uint(ctx.options.WordWrap) - s.IndentWidth() - s.Margin()*2
+	return uint(max(0, width))
 }
 
 // Parent returns the current BlockElement's parent.
