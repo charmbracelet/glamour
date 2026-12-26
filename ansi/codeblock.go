@@ -123,9 +123,7 @@ func (e *CodeBlockElement) Render(w io.Writer, ctx RenderContext) error {
 		style = styles.Get(rules.Theme)
 	}
 
-	iw := NewIndentWriter(w, int(indentation+margin), func(_ io.Writer) {
-		_, _ = renderText(w, bs.Current().Style.StylePrimitive, " ")
-	})
+	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, int(indentation+margin), bs.Len()))
 	defer iw.Close() //nolint:errcheck
 
 	if style != nil {
