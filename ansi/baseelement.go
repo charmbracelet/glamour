@@ -48,10 +48,7 @@ func renderText(w io.Writer, rules StylePrimitive, s string) (int, error) { //no
 	return n, nil
 }
 
-// styleText applies rules to s and returns the styled string. Split out
-// of renderText so callers that write the same styled text repeatedly
-// (padding and indent runs, which emit one cell at a time) can build it
-// once instead of rederiving the style on every cell.
+// styleText returns s with rules applied.
 func styleText(rules StylePrimitive, s string) string {
 	if len(s) == 0 {
 		return ""

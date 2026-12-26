@@ -30,29 +30,33 @@ func NewMarginWriter(ctx RenderContext, w io.Writer, rules StyleBlock) *MarginWr
 		margin = *rules.Margin
 	}
 
-	// The styled cell is invariant, so build it once here rather than
-	// rederiving the style on every padding column of every line.
-	padCell := styleText(rules.StylePrimitive, " ")
-	pw := NewPaddingWriter(w, int(bs.Width(ctx)), func(_ io.Writer) {
-		_, _ = io.WriteString(w, padCell)
-	})
+	pw := NewPaddingWriter(w, int(bs.Width(ctx)), nil)
+	pw.style, pw.depth = rules.StylePrimitive, bs.Len()
 
-	parentStyle := bs.Parent().Style.StylePrimitive
-	marginCell := styleText(parentStyle, " ")
-	indentCell := marginCell
+	parent := bs.Parent().Style.StylePrimitive
+	indent := styledBlanks(parent, int(indentation+margin), bs.Len())
 	if rules.IndentToken != nil {
-		indentCell = styleText(parentStyle, *rules.IndentToken)
+		indent = styledBlanks(parent, int(margin), bs.Len()) +
+			strings.Repeat(styleText(parent, *rules.IndentToken), int(indentation))
 	}
-	writePrefix := func(_ io.Writer) {
-		for range margin {
-			_, _ = io.WriteString(w, marginCell)
-		}
-		for range indentation {
-			_, _ = io.WriteString(w, indentCell)
-		}
-	}
+	return &MarginWriter{iw: newIndentRunWriter(pw, w, indent)}
+}
 
-	return &MarginWriter{iw: NewIndentWriter(pw, 1, writePrefix)}
+// styledBlanks styles n blanks as one run, as styling each multiplies the size
+// of the output. The last depth blanks stay separate: each enclosing block
+// wraps the line again, which drops the last run of a line that is too long.
+func styledBlanks(style StylePrimitive, n, depth int) string {
+	depth = min(depth, n)
+	return styleText(style, strings.Repeat(" ", n-depth)) +
+		strings.Repeat(styleText(style, " "), depth)
+}
+
+// newIndentRunWriter returns an IndentWriter to w that writes indent straight
+// to out at the start of each line.
+func newIndentRunWriter(w, out io.Writer, indent string) *IndentWriter {
+	return NewIndentWriter(w, 1, func(_ io.Writer) {
+		_, _ = io.WriteString(out, indent)
+	})
 }
 
 // Write writes to the margin writer and implements [io.Writer].
@@ -79,6 +83,11 @@ type PaddingWriter struct {
 	PadFunc PaddingFunc
 	w       *lipgloss.WrapWriter
 	cache   bytes.Buffer
+
+	// The style of the padding without a PadFunc, and how many blocks
+	// enclose it.
+	style StylePrimitive
+	depth int
 }
 
 // NewPaddingWriter returns a new PaddingWriter.
@@ -121,7 +130,7 @@ func (w *PaddingWriter) Write(p []byte) (int, error) {
 					w.PadFunc(w.w)
 				}
 			} else {
-				if _, err := io.WriteString(w.w, strings.Repeat(" ", w.Padding-linew)); err != nil {
+				if _, err := io.WriteString(w.w, styledBlanks(w.style, w.Padding-linew, w.depth)); err != nil {
 					return 0, fmt.Errorf("glamour: error writing padding: %w", err)
 				}
 			}
