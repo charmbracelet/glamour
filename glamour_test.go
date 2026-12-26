@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -109,6 +110,48 @@ func TestWithPreservedNewLines(t *testing.T) {
 	}
 
 	golden.RequireEqual(t, []byte(b))
+}
+
+func TestJSONStyleOverridesDoNotModifyBaseStyle(t *testing.T) {
+	const patch = `{"text":{"color":"1"},"code_block":{"chroma":{"keyword":{"color":"2"}}}}`
+	file := filepath.Join(t.TempDir(), "style.json")
+	if err := os.WriteFile(file, []byte(patch), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tt := range []struct {
+		name string
+		opt  TermRendererOption
+	}{
+		{"bytes", WithStylesFromJSONBytes([]byte(patch))},
+		{"file", WithStylesFromJSONFile(file)},
+		{"style path", WithStylePath(file)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			textColor, keywordColor, commentColor := "3", "4", "5"
+			base := ansi.StyleConfig{
+				Text: ansi.StylePrimitive{Color: &textColor},
+				CodeBlock: ansi.StyleCodeBlock{Chroma: &ansi.Chroma{
+					Keyword: ansi.StylePrimitive{Color: &keywordColor},
+					Comment: ansi.StylePrimitive{Color: &commentColor},
+				}},
+			}
+
+			renderer, err := NewTermRenderer(WithStyles(base), tt.opt)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got := renderer.ansiOptions.Styles
+			if *got.Text.Color != "1" || *got.CodeBlock.Chroma.Keyword.Color != "2" ||
+				*got.CodeBlock.Chroma.Comment.Color != "5" {
+				t.Error("JSON overlay did not apply the overrides and preserve the other styles")
+			}
+			if textColor != "3" || keywordColor != "4" {
+				t.Errorf("base text and keyword colors = %q, %q, want %q, %q", textColor, keywordColor, "3", "4")
+			}
+		})
+	}
 }
 
 func TestStyles(t *testing.T) {

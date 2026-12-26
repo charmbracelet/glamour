@@ -137,7 +137,7 @@ func WithStylePath(stylePath string) TermRendererOption {
 				return fmt.Errorf("glamour: error reading file: %w", err)
 			}
 
-			return json.Unmarshal(jsonBytes, &tr.ansiOptions.Styles)
+			return tr.applyJSONStyle(jsonBytes)
 		}
 		tr.ansiOptions.Styles = *styles
 		return nil
@@ -156,7 +156,7 @@ func WithStyles(styles ansi.StyleConfig) TermRendererOption {
 // jsonBytes.
 func WithStylesFromJSONBytes(jsonBytes []byte) TermRendererOption {
 	return func(tr *TermRenderer) error {
-		return json.Unmarshal(jsonBytes, &tr.ansiOptions.Styles)
+		return tr.applyJSONStyle(jsonBytes)
 	}
 }
 
@@ -167,8 +167,27 @@ func WithStylesFromJSONFile(filename string) TermRendererOption {
 		if err != nil {
 			return fmt.Errorf("glamour: error reading file: %w", err)
 		}
-		return json.Unmarshal(jsonBytes, &tr.ansiOptions.Styles)
+		return tr.applyJSONStyle(jsonBytes)
 	}
+}
+
+// applyJSONStyle overlays a JSON style on a separate copy. Decoding into the
+// original would update pointers shared with the built-in or caller's styles.
+func (tr *TermRenderer) applyJSONStyle(data []byte) error {
+	base, err := json.Marshal(tr.ansiOptions.Styles)
+	if err != nil {
+		return fmt.Errorf("glamour: encode base styles: %w", err)
+	}
+
+	var style ansi.StyleConfig
+	if err := json.Unmarshal(base, &style); err != nil {
+		return fmt.Errorf("glamour: copy base styles: %w", err)
+	}
+	if err := json.Unmarshal(data, &style); err != nil {
+		return fmt.Errorf("glamour: decode style overrides: %w", err)
+	}
+	tr.ansiOptions.Styles = style
+	return nil
 }
 
 // WithWordWrap sets a TermRenderer's word wrap.
