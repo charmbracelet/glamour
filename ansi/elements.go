@@ -238,6 +238,14 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 				Style: ctx.options.Styles.Text,
 			},
 		}
+	case ast.KindString:
+		n := node.(*ast.String)
+		return Element{
+			Renderer: &BaseElement{
+				Token: unescapeEntities(string(n.Value)),
+				Style: ctx.options.Styles.Text,
+			},
+		}
 
 	case ast.KindEmphasis:
 		n := node.(*ast.Emphasis)
