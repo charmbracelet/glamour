@@ -57,9 +57,13 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	// Heading
 	case ast.KindHeading:
 		n := node.(*ast.Heading)
+		first := node.PreviousSibling() == nil
+		for previous := node.PreviousSibling(); previous != nil && previous.Kind() == ast.KindLinkReferenceDefinition; previous = previous.PreviousSibling() {
+			first = previous.PreviousSibling() == nil
+		}
 		he := &HeadingElement{
 			Level: n.Level,
-			First: node.PreviousSibling() == nil,
+			First: first,
 		}
 		return Element{
 			Exiting:  "",
