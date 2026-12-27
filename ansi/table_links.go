@@ -200,6 +200,8 @@ func nodeContent(node ast.Node, source []byte) ([]byte, error) {
 	traverse = func(node ast.Node) error {
 		for n := node.FirstChild(); n != nil; n = n.NextSibling() {
 			switch nn := n.(type) {
+			case *ast.String:
+				builder.Write(nn.Value)
 			case *ast.Text:
 				if _, err := builder.WriteString(html.UnescapeString(string(nn.Segment.Value(source)))); err != nil {
 					return fmt.Errorf("glamour: error writing text node: %w", err)

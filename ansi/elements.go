@@ -182,6 +182,15 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			},
 		}
 
+	case ast.KindString:
+		n := node.(*ast.String)
+		return Element{
+			Renderer: &BaseElement{
+				Token: string(n.Value),
+				Style: ctx.options.Styles.Text,
+			},
+		}
+
 	case ast.KindEmphasis:
 		n := node.(*ast.Emphasis)
 		var children []ElementRenderer
@@ -438,6 +447,13 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 				Style: ctx.options.Styles.HTMLSpan.StylePrimitive,
 			},
 		}
+
+	// Footnotes
+	case astext.KindFootnoteList:
+		return Element{Entering: "\n"}
+
+	case astext.KindFootnote:
+		return Element{}
 
 	// Definition Lists
 	case astext.KindDefinitionList:
