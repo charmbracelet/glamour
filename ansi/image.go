@@ -23,7 +23,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
@@ -83,130 +82,6 @@ const defaultRemoteImageNotLoadedNote = " (not loaded: remote image loading is d
 type imageConfig struct {
 	config image.Config
 	format string
-}
-
-// ImageCache holds image headers, decoded images, downloaded remote images,
-// and encoded graphics sequences, all keyed by URL. It avoids re-fetching,
-// re-decoding, and re-encoding images on every render, which is important
-// for interactive applications (e.g. a TUI pager) that re-render the same
-// document repeatedly.
-//
-// By default each renderer has its own cache, which is released along with
-// the renderer. Applications that create a new renderer for every render of
-// the same document, e.g. whenever the terminal is resized, can share one
-// cache between them with [Options.ImageCache], so images aren't loaded
-// again. Only the encoded sequences of an image's latest display size are
-// kept, so resizing doesn't grow the cache. An ImageCache is safe for
-// concurrent use, and all methods are safe to call on a nil *ImageCache;
-// such calls simply skip the cache.
-type ImageCache struct {
-	mu        sync.Mutex
-	configs   map[string]imageConfig
-	images    map[string]image.Image
-	data      map[string][]byte
-	sequences map[sequenceCacheKey]sizedSequences
-}
-
-// NewImageCache returns an empty image cache.
-func NewImageCache() *ImageCache {
-	return &ImageCache{
-		configs:   make(map[string]imageConfig),
-		images:    make(map[string]image.Image),
-		data:      make(map[string][]byte),
-		sequences: make(map[sequenceCacheKey]sizedSequences),
-	}
-}
-
-func (c *ImageCache) config(url string) (imageConfig, bool) {
-	if c == nil {
-		return imageConfig{}, false
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	config, ok := c.configs[url]
-	return config, ok
-}
-
-func (c *ImageCache) setConfig(url string, config imageConfig) {
-	if c == nil {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.configs[url] = config
-}
-
-func (c *ImageCache) image(url string) (image.Image, bool) {
-	if c == nil {
-		return nil, false
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	img, ok := c.images[url]
-	return img, ok
-}
-
-func (c *ImageCache) setImage(url string, img image.Image) {
-	if c == nil {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.images[url] = img
-}
-
-func (c *ImageCache) remoteData(url string) ([]byte, bool) {
-	if c == nil {
-		return nil, false
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	data, ok := c.data[url]
-	return data, ok
-}
-
-func (c *ImageCache) setRemoteData(url string, data []byte) {
-	if c == nil {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.data[url] = data
-}
-
-func (c *ImageCache) sequence(key sequenceCacheKey, cols, rows int) (graphicsSequences, bool) {
-	if c == nil {
-		return graphicsSequences{}, false
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	s, ok := c.sequences[key]
-	if !ok || s.cols != cols || s.rows != rows {
-		return graphicsSequences{}, false
-	}
-	return s.seqs, true
-}
-
-func (c *ImageCache) setSequence(key sequenceCacheKey, cols, rows int, seqs graphicsSequences) {
-	if c == nil {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.sequences[key] = sizedSequences{cols: cols, rows: rows, seqs: seqs}
-}
-
-// sequenceCacheKey identifies the encoded graphics sequences of an image.
-type sequenceCacheKey struct {
-	url      string
-	protocol ImageProtocol
-}
-
-// sizedSequences holds the graphics sequences of an image encoded for the
-// given display size.
-type sizedSequences struct {
-	cols, rows int
-	seqs       graphicsSequences
 }
 
 // graphicsSequences holds the graphics protocol sequences produced for a
@@ -386,19 +261,22 @@ func (e *ImageElement) graphicsSequence(ctx RenderContext, url string) (graphics
 	// Images displayed via unicode placeholders take part in the text flow
 	// when they are one cell row tall.
 	inline := ctx.options.ImageProtocol == ImageProtocolKittyPlaceholders && rows == 1
-	key := sequenceCacheKey{url: url, protocol: ctx.options.ImageProtocol}
-
-	if seqs, ok := ctx.imageCachesOf().sequence(key, cols, rows); ok {
-		return seqs, inline, nil
-	}
-
-	seqs, err := e.encodeGraphics(ctx, url, config, cols, rows)
+	seqs, err := e.cachedGraphics(ctx, url, config, cols, rows)
 	if err != nil {
 		return graphicsSequences{}, false, err
 	}
-
-	ctx.imageCachesOf().setSequence(key, cols, rows, seqs)
 	return seqs, inline, nil
+}
+
+// cachedGraphics returns what encodeGraphics does, from the cache if it can.
+func (e *ImageElement) cachedGraphics(ctx RenderContext, url string, config imageConfig, cols, rows int) (graphicsSequences, error) {
+	key := imageCacheKey{
+		kind: cachedSequences, url: url,
+		protocol: ctx.options.ImageProtocol, cols: cols, rows: rows,
+	}
+	return cachedImage(ctx, key, func() (graphicsSequences, error) {
+		return e.encodeGraphics(ctx, url, config, cols, rows)
+	})
 }
 
 // checkImageSize reports whether an image with the given header dimensions
@@ -447,7 +325,7 @@ func (e *ImageElement) encodeGraphics(ctx RenderContext, url string, config imag
 		// Sixel draws at pixel resolution, so the image is loaded at the
 		// target cell dimensions (SVGs are rasterized at that size) and
 		// scaled down to match the reserved space.
-		img, err := loadImage(ctx, url, cols*cellPixelWidth, rows*cellPixelHeight)
+		img, err := loadImage(ctx, url, config, cols*cellPixelWidth, rows*cellPixelHeight)
 		if err != nil {
 			return graphicsSequences{}, fmt.Errorf("glamour: error loading image: %w", err)
 		}
@@ -547,7 +425,7 @@ func writeKittyImage(ctx RenderContext, w io.Writer, url string, config imageCon
 	maxW, maxH := maxSourcePixels(cols, rows)
 	// SVGs are rasterized at the display size; raster images are decoded at
 	// their own size and scaled down here.
-	img, err := loadImage(ctx, url, maxW, maxH)
+	img, err := loadImage(ctx, url, config, maxW, maxH)
 	if err != nil {
 		return fmt.Errorf("glamour: error loading image: %w", err)
 	}
@@ -758,17 +636,9 @@ func downscaleImage(img image.Image, maxW, maxH int) image.Image {
 // loadImageConfig reads an image's dimensions and format from its header,
 // without decoding its pixels. Results are cached per URL.
 func loadImageConfig(ctx RenderContext, url string) (imageConfig, error) {
-	if config, ok := ctx.imageCachesOf().config(url); ok {
-		return config, nil
-	}
-
-	config, err := readImageConfig(ctx, url)
-	if err != nil {
-		return imageConfig{}, err
-	}
-
-	ctx.imageCachesOf().setConfig(url, config)
-	return config, nil
+	return cachedImage(ctx, imageCacheKey{kind: cachedConfig, url: url}, func() (imageConfig, error) {
+		return readImageConfig(ctx, url)
+	})
 }
 
 func readImageConfig(ctx RenderContext, url string) (imageConfig, error) {
@@ -833,16 +703,21 @@ func isSVG(url string, data []byte) bool {
 // loadImage loads and decodes an image from a local file, a data: URI, or a
 // remote URL. SVGs are rasterized to fit the maxW x maxH pixel box, keeping
 // their aspect ratio; for raster images the limits are ignored, as they are
-// scaled to the display size later on. Decoded images are cached in memory
-// so repeated renders don't re-fetch and re-decode them.
-func loadImage(ctx RenderContext, url string, maxW, maxH int) (image.Image, error) {
+// scaled to the display size later on. Decoded raster images are cached, so
+// that they are not decoded again for another size.
+func loadImage(ctx RenderContext, url string, config imageConfig, maxW, maxH int) (image.Image, error) {
+	if config.format == svgFormat {
+		return readImage(ctx, url, maxW, maxH)
+	}
+	return cachedImage(ctx, imageCacheKey{kind: cachedPixels, url: url}, func() (image.Image, error) {
+		return readImage(ctx, url, maxW, maxH)
+	})
+}
+
+func readImage(ctx RenderContext, url string, maxW, maxH int) (image.Image, error) {
 	kind, err := classifyImageURL(url)
 	if err != nil {
 		return nil, err
-	}
-
-	if img, ok := ctx.imageCachesOf().image(url); ok {
-		return img, nil
 	}
 
 	var buf []byte
@@ -855,16 +730,7 @@ func loadImage(ctx RenderContext, url string, maxW, maxH int) (image.Image, erro
 		}
 		defer f.Close() //nolint:errcheck
 
-		br := bufio.NewReader(f)
-		if isSVG(url, sniffHead(br)) {
-			return rasterizeSVGReader(br, maxW, maxH)
-		}
-		img, _, err := image.Decode(br)
-		if err != nil {
-			return nil, fmt.Errorf("glamour: error decoding image: %w", err)
-		}
-		ctx.imageCachesOf().setImage(url, img)
-		return img, nil
+		return decodeImage(url, f, maxW, maxH)
 	case imageSourceData:
 		buf, err = imageData(ctx, url)
 		if err != nil {
@@ -880,15 +746,20 @@ func loadImage(ctx RenderContext, url string, maxW, maxH int) (image.Image, erro
 		}
 	}
 
-	if isSVG(url, buf) {
-		return rasterizeSVGReader(bytes.NewReader(buf), maxW, maxH)
+	return decodeImage(url, bytes.NewReader(buf), maxW, maxH)
+}
+
+// decodeImage decodes the image at url from r.
+func decodeImage(url string, r io.Reader, maxW, maxH int) (image.Image, error) {
+	br := bufio.NewReader(r)
+	if isSVG(url, sniffHead(br)) {
+		return rasterizeSVGReader(br, maxW, maxH)
 	}
-	img, _, err := image.Decode(bytes.NewReader(buf))
+
+	img, _, err := image.Decode(br)
 	if err != nil {
 		return nil, fmt.Errorf("glamour: error decoding image: %w", err)
 	}
-
-	ctx.imageCachesOf().setImage(url, img)
 	return img, nil
 }
 
@@ -896,17 +767,9 @@ func loadImage(ctx RenderContext, url string, maxW, maxH int) (image.Image, erro
 // e.g. data:image/png;base64,<base64 data>. Both base64 and percent-encoded
 // payloads are supported; the decoded bytes are cached per URL.
 func imageData(ctx RenderContext, url string) ([]byte, error) {
-	if data, ok := ctx.imageCachesOf().remoteData(url); ok {
-		return data, nil
-	}
-
-	data, err := decodeDataURL(url)
-	if err != nil {
-		return nil, err
-	}
-
-	ctx.imageCachesOf().setRemoteData(url, data)
-	return data, nil
+	return cachedImage(ctx, imageCacheKey{kind: cachedData, url: url}, func() ([]byte, error) {
+		return decodeDataURL(url)
+	})
 }
 
 // decodeDataURL decodes the payload of a data: URI. Both base64 payloads,
@@ -943,10 +806,12 @@ func decodeDataURL(s string) ([]byte, error) {
 // unsupported content types and rejecting oversized downloads. Responses
 // are cached in memory so repeated renders don't re-fetch them.
 func fetchRemoteImage(ctx RenderContext, url string) ([]byte, error) {
-	if buf, ok := ctx.imageCachesOf().remoteData(url); ok {
-		return buf, nil
-	}
+	return cachedImage(ctx, imageCacheKey{kind: cachedData, url: url}, func() ([]byte, error) {
+		return downloadImage(url)
+	})
+}
 
+func downloadImage(url string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("glamour: error creating request: %w", err)
@@ -974,7 +839,6 @@ func fetchRemoteImage(ctx RenderContext, url string) ([]byte, error) {
 		return nil, fmt.Errorf("glamour: remote image exceeds %d bytes", maxRemoteImageBytes)
 	}
 
-	ctx.imageCachesOf().setRemoteData(url, buf)
 	return buf, nil
 }
 

@@ -36,7 +36,7 @@ func NewRenderContext(options Options) RenderContext {
 		// which lives and dies with it: applications that render new
 		// documents with new renderers release the cached images along
 		// with them.
-		options.ImageCache = NewImageCache()
+		options.ImageCache = &ImageCache{private: true}
 	}
 	return RenderContext{
 		options:          options,
@@ -46,13 +46,6 @@ func NewRenderContext(options Options) RenderContext {
 		pendingImages:    &[]string{},
 		graphicsCommands: &[]string{},
 	}
-}
-
-// imageCachesOf returns the renderer's image caches. It is nil only when a
-// RenderContext was constructed directly instead of via NewRenderContext;
-// the cache methods are nil-safe, so images are simply not cached then.
-func (ctx RenderContext) imageCachesOf() *ImageCache {
-	return ctx.options.ImageCache
 }
 
 // SanitizeHTML sanitizes HTML content.
