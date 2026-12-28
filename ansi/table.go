@@ -48,16 +48,14 @@ func (e *TableElement) Render(w io.Writer, ctx RenderContext) error {
 		margin = *rules.Margin
 	}
 
-	iw := NewIndentWriter(w, int(indentation+margin), func(_ io.Writer) { //nolint:gosec
-		_, _ = renderText(w, bs.Current().Style.StylePrimitive, " ")
-	})
+	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, int(indentation+margin), bs.Len()))
 	defer iw.Close() //nolint:errcheck
 
 	style := bs.With(rules.StylePrimitive)
 
 	_, _ = renderText(iw, bs.Current().Style.StylePrimitive, rules.BlockPrefix)
 	_, _ = renderText(iw, style, rules.Prefix)
-	width := int(ctx.blockStack.Width(ctx)) //nolint: gosec
+	width := int(ctx.blockStack.Width(ctx))
 
 	wrap := true
 	if ctx.options.TableWrap != nil {
@@ -86,7 +84,7 @@ func (e *TableElement) setStyles(ctx RenderContext) {
 
 		// Override with custom styles
 		if m := ctx.options.Styles.Table.Margin; m != nil {
-			st = st.Padding(0, int(*m)) //nolint: gosec
+			st = st.Padding(0, int(*m))
 		}
 		switch e.table.Alignments[col] {
 		case astext.AlignLeft:
