@@ -483,3 +483,32 @@ func TestWithChromaFormatterCustom(t *testing.T) {
 
 	golden.RequireEqual(t, []byte(b))
 }
+
+func TestHeadingMargins(t *testing.T) {
+	zero, one, two := uint(0), uint(1), uint(2)
+	style := ansi.StyleConfig{
+		Heading: ansi.StyleBlock{Margin: &two},
+		H1:      ansi.StyleBlock{Margin: &one},
+		H2:      ansi.StyleBlock{Margin: &zero},
+	}
+	r, err := NewTermRenderer(WithStyles(style), WithWordWrap(20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		input string
+		want  string
+	}{
+		{"# title", " title"},
+		{"## title", "title"},
+		{"### title", "  title"},
+	} {
+		out, err := r.Render(tc.input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimRight(out, " \n"); got != tc.want {
+			t.Errorf("rendering %q: got %q, want %q", tc.input, got, tc.want)
+		}
+	}
+}
