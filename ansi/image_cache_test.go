@@ -1,10 +1,14 @@
 package ansi
 
 import (
+	"bytes"
 	"image"
+	"image/jpeg"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func pixelKey(url string) imageCacheKey { return imageCacheKey{kind: cachedPixels, url: url} }
@@ -65,6 +69,40 @@ func TestImageCacheKeepsEachSize(t *testing.T) {
 	renderImage(t, Options{ImageProtocol: ImageProtocolKitty, ImageCache: cache, WordWrap: 20}, "![]("+path+")")
 	if got := len(cache.stores[cachedSequences].entries); got != 2 {
 		t.Errorf("got %d sizes, want 2", got)
+	}
+}
+
+func TestImageThatChangesWhileItIsEncoded(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.png")
+	writePNG(t, path, image.NewRGBA(image.Rect(0, 0, 40, 40)))
+	options := Options{ImageProtocol: ImageProtocolKitty, ImageCache: NewImageCache(), WordWrap: 80}
+	ctx := NewRenderContext(options)
+	config, err := loadImageConfig(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The file becomes a JPEG after its header was read.
+	var data bytes.Buffer
+	if err := jpeg.Encode(&data, image.NewRGBA(image.Rect(0, 0, 40, 40)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	cols, rows := imageDisplaySize(40, 40, ctx)
+	if _, err := (&ImageElement{}).cachedGraphics(ctx, path, config, cols, rows); err != nil {
+		t.Fatal(err)
+	}
+
+	got, _ := renderImage(t, options, "![]("+path+")")
+	options.ImageCache = nil
+	if want, _ := renderImage(t, options, "![]("+path+")"); got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 

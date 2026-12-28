@@ -4,7 +4,9 @@ import (
 	"container/list"
 	"image"
 	"math"
+	"os"
 	"sync"
+	"time"
 )
 
 // cacheEntryBytes is about what an entry takes besides its value.
@@ -39,7 +41,8 @@ func NewImageCache() *ImageCache {
 type cacheKind int
 
 const (
-	cachedConfig cacheKind = iota
+	cachedVersion cacheKind = iota
+	cachedConfig
 	cachedPixels
 	cachedData
 	cachedSequences
@@ -49,17 +52,25 @@ const (
 // cacheLimits is how many bytes a shared cache keeps of each kind. They have
 // limits of their own, so that none pushes out what is slower to get again.
 var cacheLimits = [cachedKinds]int{
+	cachedVersion:   1 << 20,
 	cachedConfig:    8 << 20,
 	cachedPixels:    128 << 20,
 	cachedData:      128 << 20,
 	cachedSequences: 256 << 20,
 }
 
-// imageCacheKey identifies a cached value. Only sequences have a protocol and a
-// size.
+// fileVersion tells whether a local file has changed.
+type fileVersion struct {
+	modified time.Time
+	size     int64
+}
+
+// imageCacheKey identifies a cached value. Only values from local files have a
+// version, and only sequences have a protocol and a size.
 type imageCacheKey struct {
 	kind       cacheKind
 	url        string
+	version    fileVersion
 	protocol   ImageProtocol
 	cols, rows int
 }
@@ -79,6 +90,25 @@ func cachedImage[T any](ctx RenderContext, key imageCacheKey, load func() (T, er
 		cache.put(key, value)
 	}
 	return value, err
+}
+
+// imageVersion returns the version of the image at url. If a local file cannot be
+// read anymore it is the last one seen, whose image can still be shown.
+func imageVersion(ctx RenderContext, url string) fileVersion {
+	cache := ctx.options.ImageCache
+	if cache == nil || !isLocalImage(url) {
+		return fileVersion{}
+	}
+	key := imageCacheKey{kind: cachedVersion, url: url}
+	info, err := os.Stat(localImagePath(url))
+	if err != nil {
+		last, _ := cache.get(key)
+		version, _ := last.(fileVersion)
+		return version
+	}
+	version := fileVersion{modified: info.ModTime(), size: info.Size()}
+	cache.put(key, version)
+	return version
 }
 
 func (c *ImageCache) get(key imageCacheKey) (any, bool) {

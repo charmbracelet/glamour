@@ -82,6 +82,10 @@ const defaultRemoteImageNotLoadedNote = " (not loaded: remote image loading is d
 type imageConfig struct {
 	config image.Config
 	format string
+
+	// version is that of the file the header was read from. What is made from
+	// it is cached under the same version, even if the file has changed since.
+	version fileVersion
 }
 
 // graphicsSequences holds the graphics protocol sequences produced for a
@@ -271,7 +275,7 @@ func (e *ImageElement) graphicsSequence(ctx RenderContext, url string) (graphics
 // cachedGraphics returns what encodeGraphics does, from the cache if it can.
 func (e *ImageElement) cachedGraphics(ctx RenderContext, url string, config imageConfig, cols, rows int) (graphicsSequences, error) {
 	key := imageCacheKey{
-		kind: cachedSequences, url: url,
+		kind: cachedSequences, url: url, version: config.version,
 		protocol: ctx.options.ImageProtocol, cols: cols, rows: rows,
 	}
 	return cachedImage(ctx, key, func() (graphicsSequences, error) {
@@ -634,10 +638,14 @@ func downscaleImage(img image.Image, maxW, maxH int) image.Image {
 }
 
 // loadImageConfig reads an image's dimensions and format from its header,
-// without decoding its pixels. Results are cached per URL.
+// without decoding its pixels. Results are cached, for local
+// files until they change.
 func loadImageConfig(ctx RenderContext, url string) (imageConfig, error) {
-	return cachedImage(ctx, imageCacheKey{kind: cachedConfig, url: url}, func() (imageConfig, error) {
-		return readImageConfig(ctx, url)
+	version := imageVersion(ctx, url)
+	return cachedImage(ctx, imageCacheKey{kind: cachedConfig, url: url, version: version}, func() (imageConfig, error) {
+		config, err := readImageConfig(ctx, url)
+		config.version = version
+		return config, err
 	})
 }
 
@@ -709,7 +717,7 @@ func loadImage(ctx RenderContext, url string, config imageConfig, maxW, maxH int
 	if config.format == svgFormat {
 		return readImage(ctx, url, maxW, maxH)
 	}
-	return cachedImage(ctx, imageCacheKey{kind: cachedPixels, url: url}, func() (image.Image, error) {
+	return cachedImage(ctx, imageCacheKey{kind: cachedPixels, url: url, version: config.version}, func() (image.Image, error) {
 		return readImage(ctx, url, maxW, maxH)
 	})
 }

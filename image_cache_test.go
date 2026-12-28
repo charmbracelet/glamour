@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"charm.land/glamour/v2/ansi"
 )
@@ -75,6 +76,24 @@ func TestImageCacheIsShared(t *testing.T) {
 	}
 	if got := columns(renderWithCache(t, nil, 30, markdown)); got != "" {
 		t.Errorf("a renderer with its own cache shows %q", got)
+	}
+}
+
+func TestImageCacheSeesChangedFiles(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.png")
+	markdown := "![](" + path + ")"
+	cache := ansi.NewImageCache()
+	writeImage(t, path, 2000, 500, red)
+	before := renderWithCache(t, cache, 40, markdown)
+
+	writeImage(t, path, 2000, 500, blue)
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	got := renderWithCache(t, cache, 40, markdown)
+	if got == before || got != renderWithCache(t, nil, 40, markdown) {
+		t.Error("the image from before the change is shown")
 	}
 }
 
