@@ -202,6 +202,16 @@ Output:
 
 The `table` element represents a table of data.
 
+#### Attributes
+
+| Attribute        | Value  | Description                           |
+| ---------------- | ------ | ------------------------------------- |
+| row_separator    | string | Drawn between the header and the rows |
+| column_separator | string | Drawn between the columns             |
+| center_separator | string | Drawn where the two cross             |
+
+Each separator that isn't set uses the normal border.
+
 #### Example
 
 Markdown:
