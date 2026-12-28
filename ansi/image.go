@@ -641,6 +641,10 @@ func downscaleImage(img image.Image, maxW, maxH int) image.Image {
 // without decoding its pixels. Results are cached, for local
 // files until they change.
 func loadImageConfig(ctx RenderContext, url string) (imageConfig, error) {
+	if kind, err := classifyImageURL(url); err == nil && kind == imageSourceRemote && !ctx.options.LoadRemoteImages {
+		// Another renderer can have put the image in the cache.
+		return imageConfig{}, fmt.Errorf("glamour: %w", errRemoteImagesDisabled)
+	}
 	version := imageVersion(ctx, url)
 	return cachedImage(ctx, imageCacheKey{kind: cachedConfig, url: url, version: version}, func() (imageConfig, error) {
 		config, err := readImageConfig(ctx, url)

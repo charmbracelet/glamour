@@ -131,6 +131,9 @@ func TestImageCacheAndRemoteImages(t *testing.T) {
 	if got := requests.Load(); got != 1 {
 		t.Errorf("got %d requests, want 1", got)
 	}
+	if got := columns(renderWithCache(t, cache, 60, markdown)); got != "" {
+		t.Errorf("a renderer without remote images shows one from the cache")
+	}
 }
 
 func TestImageCacheConcurrently(t *testing.T) {
