@@ -137,7 +137,7 @@ func WithStylePath(stylePath string) TermRendererOption {
 				return fmt.Errorf("glamour: error reading file: %w", err)
 			}
 
-			return json.Unmarshal(jsonBytes, &tr.ansiOptions.Styles)
+			return tr.addStyles(jsonBytes)
 		}
 		tr.ansiOptions.Styles = *styles
 		return nil
@@ -156,7 +156,7 @@ func WithStyles(styles ansi.StyleConfig) TermRendererOption {
 // jsonBytes.
 func WithStylesFromJSONBytes(jsonBytes []byte) TermRendererOption {
 	return func(tr *TermRenderer) error {
-		return json.Unmarshal(jsonBytes, &tr.ansiOptions.Styles)
+		return tr.addStyles(jsonBytes)
 	}
 }
 
@@ -167,8 +167,26 @@ func WithStylesFromJSONFile(filename string) TermRendererOption {
 		if err != nil {
 			return fmt.Errorf("glamour: error reading file: %w", err)
 		}
-		return json.Unmarshal(jsonBytes, &tr.ansiOptions.Styles)
+		return tr.addStyles(jsonBytes)
 	}
+}
+
+// addStyles sets the styles in jsonBytes and keeps the others. It works on a
+// copy, as the pointers in the current ones can be those of a built-in style.
+func (tr *TermRenderer) addStyles(jsonBytes []byte) error {
+	current, err := json.Marshal(tr.ansiOptions.Styles)
+	if err != nil {
+		return fmt.Errorf("glamour: error copying styles: %w", err)
+	}
+	var styles ansi.StyleConfig
+	if err := json.Unmarshal(current, &styles); err != nil {
+		return fmt.Errorf("glamour: error copying styles: %w", err)
+	}
+	if err := json.Unmarshal(jsonBytes, &styles); err != nil {
+		return fmt.Errorf("glamour: error parsing styles: %w", err)
+	}
+	tr.ansiOptions.Styles = styles
+	return nil
 }
 
 // WithWordWrap sets a TermRenderer's word wrap.
