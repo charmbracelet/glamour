@@ -2,11 +2,8 @@ package ansi
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"strings"
-
-	"charm.land/lipgloss/v2"
 )
 
 // A ParagraphElement is used to render individual paragraphs.
@@ -38,22 +35,14 @@ func (e *ParagraphElement) Finish(w io.Writer, ctx RenderContext) error {
 	bs := ctx.blockStack
 	rules := bs.Current().Style
 
-	mw := NewMarginWriter(ctx, w, rules)
 	if len(strings.TrimSpace(bs.Current().Block.String())) > 0 {
 		blk := bs.Current().Block.String()
 		if !ctx.options.PreserveNewLines {
 			blk = strings.ReplaceAll(blk, "\n", " ")
 		}
-		flow := lipgloss.Wrap(blk, int(bs.Width(ctx)), "")
-
-		_, err := io.WriteString(mw, flow)
-		if err != nil {
-			return fmt.Errorf("glamour: error writing to writer: %w", err)
+		if err := writeWithMargin(w, ctx, rules, blk, "", true); err != nil {
+			return err
 		}
-		_, _ = io.WriteString(mw, "\n")
-	}
-	if err := mw.Close(); err != nil {
-		return fmt.Errorf("glamour: error closing margin writer: %w", err)
 	}
 
 	_, _ = renderText(w, bs.Current().Style.StylePrimitive, rules.Suffix)
