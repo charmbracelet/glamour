@@ -10,11 +10,12 @@ import (
 )
 
 func TestStrikethroughInlineContent(t *testing.T) {
-	for name, style := range map[string]ansi.StyleConfig{
-		"notty": styles.NoTTYStyleConfig,
-		"dark":  styles.DarkStyleConfig,
+	for name, base := range map[string]*ansi.StyleConfig{
+		"notty": &styles.NoTTYStyleConfig,
+		"dark":  &styles.DarkStyleConfig,
 	} {
 		t.Run(name, func(t *testing.T) {
+			style := *base
 			style.Strikethrough = ansi.StylePrimitive{}
 			r, err := NewTermRenderer(WithStyles(style), WithWordWrap(120), WithEmoji(), WithBaseURL("https://example.com/base/"))
 			if err != nil {
@@ -87,12 +88,12 @@ func TestStrikethroughDelimiters(t *testing.T) {
 }
 
 func TestStrikethroughErrors(t *testing.T) {
-	for name, style := range map[string]ansi.StyleConfig{
+	for name, style := range map[string]*ansi.StyleConfig{
 		"container": {Strikethrough: ansi.StylePrimitive{Format: "{{"}},
 		"child":     {LinkText: ansi.StylePrimitive{Format: "{{"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r, err := NewTermRenderer(WithStyles(style))
+			r, err := NewTermRenderer(WithStyles(*style))
 			if err != nil {
 				t.Fatal(err)
 			}
