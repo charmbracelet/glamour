@@ -97,6 +97,20 @@ func TestImageCacheSeesChangedFiles(t *testing.T) {
 	}
 }
 
+func TestImageCacheKeepsThePixelLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.png")
+	markdown := "![](" + path + ")"
+	cache := ansi.NewImageCache()
+	writeImage(t, path, 300, 300, red)
+	if columns(renderWithCache(t, cache, 40, markdown, WithMaxImagePixels(100_000))) == "" {
+		t.Fatal("the small image is not shown")
+	}
+	writeImage(t, path, 900, 900, red)
+	if got := columns(renderWithCache(t, cache, 10, markdown, WithMaxImagePixels(100_000))); got != "" {
+		t.Errorf("an image over the limit is shown with size %s", got)
+	}
+}
+
 func TestImageCacheAndRemoteImages(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a.png")
 	writeImage(t, path, 200, 50, red)

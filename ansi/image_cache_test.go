@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/jpeg"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,5 +116,19 @@ func TestRendererKeepsNoDecodedFilesOfItsOwn(t *testing.T) {
 	private.put(pixelKey("https://example.com/a.png"), image.NewRGBA(image.Rect(0, 0, 1, 1)))
 	if _, ok := private.get(pixelKey("https://example.com/a.png")); !ok {
 		t.Error("a private cache does not keep a decoded download")
+	}
+}
+
+func TestImageThatGrewIsNotDecoded(t *testing.T) {
+	// The size of the header is checked first, and the file can change after.
+	var data bytes.Buffer
+	if err := png.Encode(&data, image.NewGray(image.Rect(0, 0, 100, 100))); err != nil {
+		t.Fatal(err)
+	}
+	for limit, want := range map[int]bool{100 * 100: true, 100*100 - 1: false} {
+		ctx := NewRenderContext(Options{MaxImagePixels: limit})
+		if _, err := decodeImage(ctx, "a.png", bytes.NewReader(data.Bytes()), 10, 10); (err == nil) != want {
+			t.Errorf("with a limit of %d: got error %v", limit, err)
+		}
 	}
 }

@@ -738,7 +738,7 @@ func readImage(ctx RenderContext, url string, maxW, maxH int) (image.Image, erro
 		}
 		defer f.Close() //nolint:errcheck
 
-		return decodeImage(url, f, maxW, maxH)
+		return decodeImage(ctx, url, f, maxW, maxH)
 	case imageSourceData:
 		buf, err = imageData(ctx, url)
 		if err != nil {
@@ -754,17 +754,30 @@ func readImage(ctx RenderContext, url string, maxW, maxH int) (image.Image, erro
 		}
 	}
 
-	return decodeImage(url, bytes.NewReader(buf), maxW, maxH)
+	return decodeImage(ctx, url, bytes.NewReader(buf), maxW, maxH)
 }
 
 // decodeImage decodes the image at url from r.
-func decodeImage(url string, r io.Reader, maxW, maxH int) (image.Image, error) {
+func decodeImage(ctx RenderContext, url string, r io.ReadSeeker, maxW, maxH int) (image.Image, error) {
 	br := bufio.NewReader(r)
 	if isSVG(url, sniffHead(br)) {
 		return rasterizeSVGReader(br, maxW, maxH)
 	}
 
-	img, _, err := image.Decode(br)
+	// A file can have changed since its size was checked, so check what is
+	// about to be decoded.
+	config, _, err := image.DecodeConfig(br)
+	if err != nil {
+		return nil, fmt.Errorf("glamour: error decoding image config: %w", err)
+	}
+	if err := checkImageSize(config, ctx.options.MaxImagePixels); err != nil {
+		return nil, err
+	}
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return nil, fmt.Errorf("glamour: error reading image: %w", err)
+	}
+
+	img, _, err := image.Decode(bufio.NewReader(r))
 	if err != nil {
 		return nil, fmt.Errorf("glamour: error decoding image: %w", err)
 	}
