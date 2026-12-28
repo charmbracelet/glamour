@@ -178,12 +178,6 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 
 	// Text Elements
 	case ast.KindText:
-		if isSSHURISuffixNode(node, source) {
-			return Element{
-				Renderer: &BaseElement{Token: ""},
-			}
-		}
-
 		n := node.(*ast.Text)
 		s := string(n.Segment.Value(source))
 
@@ -277,15 +271,6 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		n := node.(*ast.AutoLink)
 		u := string(n.URL(source))
 		isFooterLinks := !ctx.options.InlineTableLinks && isInsideTable(node)
-
-		if fullURI, ok := sshURIFromAutolink(n, source); ok {
-			return Element{
-				Renderer: &BaseElement{
-					Token: fullURI,
-					Style: ctx.options.Styles.Text,
-				},
-			}
-		}
 
 		var children []ElementRenderer
 		nn := n.FirstChild()
