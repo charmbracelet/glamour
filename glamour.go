@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 
 	"github.com/yuin/goldmark"
 	emoji "github.com/yuin/goldmark-emoji"
@@ -25,6 +26,11 @@ const (
 	defaultWidth = 80
 	highPriority = 1000
 )
+
+// linkifyEmailRegexp matches addresses whose last label starts with a letter,
+// so that name@1.2.3 is not one. It is tried at every word, and without the ^
+// each try would search the rest of the line.
+var linkifyEmailRegexp = regexp.MustCompile(`^[-a-zA-Z0-9.!#$%&'*+/=?^_` + "`" + `{|}~]+@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?`)
 
 // A TermRendererOption sets an option on a TermRenderer.
 type TermRendererOption func(*TermRenderer) error
@@ -70,7 +76,12 @@ func NewTermRenderer(options ...TermRendererOption) (*TermRenderer, error) {
 	tr := &TermRenderer{
 		md: goldmark.New(
 			goldmark.WithExtensions(
-				extension.GFM,
+				extension.NewLinkify(
+					extension.WithLinkifyEmailRegexp(linkifyEmailRegexp),
+				),
+				extension.Table,
+				extension.Strikethrough,
+				extension.TaskList,
 				extension.DefinitionList,
 			),
 			goldmark.WithParserOptions(
