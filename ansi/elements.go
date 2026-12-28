@@ -7,7 +7,6 @@ import (
 	"io"
 	"strings"
 
-	"charm.land/glamour/v2/internal/autolink"
 	east "github.com/yuin/goldmark-emoji/ast"
 	"github.com/yuin/goldmark/ast"
 	astext "github.com/yuin/goldmark/extension/ast"
@@ -289,16 +288,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 
 		var renderer ElementRenderer
 		if isFooterLinks {
-			domain := linkDomain(u)
-			tl := tableLink{
-				content:  domain,
-				href:     u,
-				linkType: linkTypeAuto,
-			}
-			if shortned, ok := autolink.Detect(u); ok {
-				tl.content = shortned
-			}
-			text := linkWithSuffix(tl, ctx.table.tableLinks)
+			text := linkWithSuffix(newTableAutoLink(u), ctx.table.tableLinks)
 
 			renderer = &LinkElement{
 				Children: []ElementRenderer{&BaseElement{Token: text}},

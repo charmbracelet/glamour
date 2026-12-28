@@ -33,6 +33,22 @@ const (
 	linkTypeRegular
 )
 
+// newTableAutoLink returns the footer link for an autolinked URL.
+func newTableAutoLink(href string) tableLink {
+	content := linkDomain(href)
+	if shortned, ok := autolink.Detect(href); ok {
+		content = shortned
+	} else if content == "" {
+		// Addresses such as mailto: have no domain to show.
+		content = strings.TrimPrefix(href, "mailto:")
+	}
+	return tableLink{
+		href:     href,
+		content:  content,
+		linkType: linkTypeAuto,
+	}
+}
+
 func (e *TableElement) printTableLinks(ctx RenderContext) {
 	if !e.shouldPrintTableLinks(ctx) {
 		return
@@ -131,15 +147,11 @@ func (e *TableElement) collectLinksAndImages(ctx RenderContext) error {
 		switch n := node.(type) {
 		case *ast.AutoLink:
 			uri := string(n.URL(e.source))
-			autoLink := tableLink{
-				href:     uri,
-				content:  linkDomain(uri),
-				linkType: linkTypeAuto,
+			// The same prefix the cell gets, so that the two match.
+			if n.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(uri), "mailto:") {
+				uri = "mailto:" + uri
 			}
-			if shortned, ok := autolink.Detect(uri); ok {
-				autoLink.content = shortned
-			}
-			links = append(links, autoLink)
+			links = append(links, newTableAutoLink(uri))
 		case *ast.Image:
 			content, err := nodeContent(node, e.source)
 			if err != nil {
