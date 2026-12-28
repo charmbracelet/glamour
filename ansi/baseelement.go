@@ -19,6 +19,9 @@ type BaseElement struct {
 	Prefix string
 	Suffix string
 	Style  StylePrimitive
+	// NoEscape keeps the token verbatim instead of unescaping Markdown escapes.
+	// It is set for content that is not Markdown text, such as code.
+	NoEscape bool
 }
 
 func formatToken(format string, token string) (string, error) {
@@ -138,7 +141,10 @@ func (e *BaseElement) doRender(w io.Writer, st1, st2 StylePrimitive) error {
 			return err
 		}
 	}
-	_, _ = renderText(w, st2, escapeReplacer.Replace(s))
+	if !e.NoEscape {
+		s = escapeReplacer.Replace(s)
+	}
+	_, _ = renderText(w, st2, s)
 	return nil
 }
 

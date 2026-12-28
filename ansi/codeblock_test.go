@@ -171,3 +171,31 @@ func TestFormatterErrorsAreReturned(t *testing.T) {
 		t.Fatalf("got %v after %d calls", err, calls)
 	}
 }
+
+// TestCodeBlockFallbackKeepsBackslashes renders a code block with a style that
+// has no chroma theme, which takes the fallback path. A code block is not
+// Markdown text, so a backslash in it is part of the code and must reach the
+// terminal unchanged: a regex or a Windows path must not be rewritten.
+func TestCodeBlockFallbackKeepsBackslashes(t *testing.T) {
+	source := "```\n" +
+		`"3\.14"` + "\n" +
+		`regex: \d+\.\d+` + "\n" +
+		"```\n"
+
+	md := goldmark.New()
+	ar := NewRenderer(Options{WordWrap: 80})
+	md.SetRenderer(renderer.NewRenderer(
+		renderer.WithNodeRenderers(util.Prioritized(ar, 1000))))
+
+	var buf bytes.Buffer
+	if err := md.Convert([]byte(source), &buf); err != nil {
+		t.Fatal(err)
+	}
+
+	rendered := buf.String()
+	for _, want := range []string{`"3\.14"`, `regex: \d+\.\d+`} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("code block lost %q, rendered %q", want, rendered)
+		}
+	}
+}
