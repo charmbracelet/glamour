@@ -105,14 +105,14 @@ func (e *TableElement) setBorders(ctx RenderContext) {
 	rules := ctx.options.Styles.Table
 	border := lipgloss.NormalBorder()
 
-	if rules.RowSeparator != nil && rules.ColumnSeparator != nil {
-		border = lipgloss.Border{
-			Top:    *rules.RowSeparator,
-			Bottom: *rules.RowSeparator,
-			Left:   *rules.ColumnSeparator,
-			Right:  *rules.ColumnSeparator,
-			Middle: *rules.CenterSeparator,
-		}
+	if s := rules.RowSeparator; s != nil {
+		border.Top, border.Bottom = *s, *s
+	}
+	if s := rules.ColumnSeparator; s != nil {
+		border.Left, border.Right = *s, *s
+	}
+	if s := rules.CenterSeparator; s != nil {
+		border.Middle = *s
 	}
 	ctx.table.lipgloss.Border(border)
 	ctx.table.lipgloss.BorderTop(false)
@@ -175,6 +175,9 @@ func (e *TableCellElement) Render(_ io.Writer, ctx RenderContext) error {
 	var b bytes.Buffer
 	style := ctx.options.Styles.Table.StylePrimitive
 	for _, child := range e.Children {
+		if child == nil {
+			continue
+		}
 		if r, ok := child.(StyleOverriderElementRenderer); ok {
 			if err := r.StyleOverrideRender(&b, ctx, style); err != nil {
 				return fmt.Errorf("glamour: error rendering with style: %w", err)

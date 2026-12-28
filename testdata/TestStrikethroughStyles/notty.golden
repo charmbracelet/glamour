@@ -1,0 +1,15 @@
+
+  ~~plain~~                                                                                                           
+                                                                                                                      
+  ~~before ]8;id=1;https://example.comdocs]8;; ]8;id=1;https://example.comhttps://example.com]8;; after code *emphasis* **strong**~~                                                
+                                                                                                                      
+  **]8;id=2;https://example.comdocs]8;; ]8;id=2;https://example.comhttps://example.com]8;;**                                                                                        
+                                                                                                                      
+  ]8;id=3;https://example.com~~docs~~]8;; ]8;id=3;https://example.comhttps://example.com]8;;                                                                                        
+                                                                                                                      
+   resource                                                                                                           
+  --------------------------------------------------------------------------------------------------------------------
+   ~~]8;id=4;https://example.comdocs[1]]8;;~~                                                                                                        
+                                                                                                                      
+  [1]: docs ]8;id=5;https://example.comhttps://example.com]8;;                                                                                       
+

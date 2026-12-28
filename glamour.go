@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 
 	"github.com/yuin/goldmark"
 	emoji "github.com/yuin/goldmark-emoji"
@@ -25,6 +26,11 @@ const (
 	defaultWidth = 80
 	highPriority = 1000
 )
+
+// linkifyEmailRegexp matches addresses whose last label starts with a letter,
+// so that name@1.2.3 is not one. It is tried at every word, and without the ^
+// each try would search the rest of the line.
+var linkifyEmailRegexp = regexp.MustCompile(`^[-a-zA-Z0-9.!#$%&'*+/=?^_` + "`" + `{|}~]+@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?`)
 
 // A TermRendererOption sets an option on a TermRenderer.
 type TermRendererOption func(*TermRenderer) error
@@ -70,11 +76,17 @@ func NewTermRenderer(options ...TermRendererOption) (*TermRenderer, error) {
 	tr := &TermRenderer{
 		md: goldmark.New(
 			goldmark.WithExtensions(
-				extension.GFM,
+				extension.NewLinkify(
+					extension.WithLinkifyEmailRegexp(linkifyEmailRegexp),
+				),
+				extension.Table,
+				extension.Strikethrough,
+				extension.TaskList,
 				extension.DefinitionList,
 			),
 			goldmark.WithParserOptions(
 				parser.WithAutoHeadingID(),
+				parser.WithASTTransformers(util.Prioritized(scpAddresses{}, highPriority)),
 			),
 		),
 		ansiOptions: ansi.Options{
@@ -137,7 +149,7 @@ func WithStylePath(stylePath string) TermRendererOption {
 				return fmt.Errorf("glamour: error reading file: %w", err)
 			}
 
-			return json.Unmarshal(jsonBytes, &tr.ansiOptions.Styles)
+			return tr.addStyles(jsonBytes)
 		}
 		tr.ansiOptions.Styles = *styles
 		return nil
@@ -156,7 +168,7 @@ func WithStyles(styles ansi.StyleConfig) TermRendererOption {
 // jsonBytes.
 func WithStylesFromJSONBytes(jsonBytes []byte) TermRendererOption {
 	return func(tr *TermRenderer) error {
-		return json.Unmarshal(jsonBytes, &tr.ansiOptions.Styles)
+		return tr.addStyles(jsonBytes)
 	}
 }
 
@@ -167,8 +179,26 @@ func WithStylesFromJSONFile(filename string) TermRendererOption {
 		if err != nil {
 			return fmt.Errorf("glamour: error reading file: %w", err)
 		}
-		return json.Unmarshal(jsonBytes, &tr.ansiOptions.Styles)
+		return tr.addStyles(jsonBytes)
 	}
+}
+
+// addStyles sets the styles in jsonBytes and keeps the others. It works on a
+// copy, as the pointers in the current ones can be those of a built-in style.
+func (tr *TermRenderer) addStyles(jsonBytes []byte) error {
+	current, err := json.Marshal(tr.ansiOptions.Styles)
+	if err != nil {
+		return fmt.Errorf("glamour: error copying styles: %w", err)
+	}
+	var styles ansi.StyleConfig
+	if err := json.Unmarshal(current, &styles); err != nil {
+		return fmt.Errorf("glamour: error copying styles: %w", err)
+	}
+	if err := json.Unmarshal(jsonBytes, &styles); err != nil {
+		return fmt.Errorf("glamour: error parsing styles: %w", err)
+	}
+	tr.ansiOptions.Styles = styles
+	return nil
 }
 
 // WithWordWrap sets a TermRenderer's word wrap.

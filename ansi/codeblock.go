@@ -3,7 +3,10 @@ package ansi
 import (
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v3"
 	"github.com/alecthomas/chroma/v3/formatters"
 	"github.com/alecthomas/chroma/v3/lexers"
@@ -123,32 +126,48 @@ func (e *CodeBlockElement) Render(w io.Writer, ctx RenderContext) error {
 		style = styles.Get(rules.Theme)
 	}
 
-	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, int(indentation+margin), bs.Len()))
-	defer iw.Close() //nolint:errcheck
-
+	var code strings.Builder
 	if style != nil {
-		_, _ = renderText(iw, bs.Current().Style.StylePrimitive, rules.BlockPrefix)
-
-		err := highlight(iw, e.Code, e.Language, formatter, style)
-		if err != nil {
+		_, _ = renderText(&code, bs.Current().Style.StylePrimitive, rules.BlockPrefix)
+		if err := highlight(&code, e.Code, e.Language, formatter, style); err != nil {
 			return fmt.Errorf("glamour: error highlighting code: %w", err)
 		}
-		_, _ = renderText(iw, bs.Current().Style.StylePrimitive, rules.BlockSuffix)
-		return nil
+		_, _ = renderText(&code, bs.Current().Style.StylePrimitive, rules.BlockSuffix)
+	} else {
+		// fallback rendering
+		el := &literalElement{
+			Token: e.Code,
+			Style: rules.StylePrimitive,
+		}
+		if err := el.Render(&code, ctx); err != nil {
+			return err
+		}
 	}
 
-	// fallback rendering
-	el := &BaseElement{
-		Token: e.Code,
-		Style: rules.StylePrimitive,
+	indent := int(indentation + margin)
+	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, indent, bs.Len()))
+	defer iw.Close() //nolint:errcheck
+	if _, err := io.WriteString(iw, wrapCode(code.String(), int(bs.Width(ctx))-indent)); err != nil {
+		return fmt.Errorf("glamour: error writing code: %w", err)
 	}
+	return nil
+}
 
-	return el.Render(iw, ctx)
+// wrapCode wraps lines wider than width, so that the enclosing block does not
+// wrap them after they are indented, which would leave the rest of the line
+// without its indentation.
+func wrapCode(code string, width int) string {
+	// Wrap counts a tab as one cell, and Width does not count it.
+	if width <= 0 || lipgloss.Width(strings.ReplaceAll(code, "\t", " ")) <= width {
+		return code
+	}
+	return lipgloss.Wrap(code, width, wrapBreakpoints)
 }
 
 // highlight writes code to w, colored with style. It chooses the lexer and
 // the formatter as quick.Highlight does, but takes the style itself rather
-// than the name of a registered one.
+// than the name of a registered one. Code that the lexer cannot handle is
+// written as plain text, so that it does not cost the rest of the document.
 func highlight(w io.Writer, code, language, formatter string, style *chroma.Style) error {
 	l := lexers.Get(language)
 	if l == nil {
@@ -157,19 +176,34 @@ func highlight(w io.Writer, code, language, formatter string, style *chroma.Styl
 	if l == nil {
 		l = lexers.Fallback
 	}
-	l = chroma.Coalesce(l)
 
 	f := formatters.Get(formatter)
 	if f == nil {
 		f = formatters.Fallback
 	}
 
-	it, err := l.Tokenise(code)
+	tokens, err := tokenise(l, code)
 	if err != nil {
-		return fmt.Errorf("glamour: error tokenizing code: %w", err)
+		if tokens, err = tokenise(lexers.Fallback, code); err != nil {
+			return err
+		}
 	}
-	if err := f.Format(w, style, it); err != nil {
+	if err := f.Format(w, style, slices.Values(tokens)); err != nil {
 		return fmt.Errorf("glamour: error formatting code: %w", err)
 	}
 	return nil
+}
+
+// tokenise runs the lexer to its end, as it can panic part way.
+func tokenise(l chroma.Lexer, code string) (tokens []chroma.Token, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("glamour: error tokenizing code: %v", p)
+		}
+	}()
+	it, err := chroma.Coalesce(l).Tokenise(code)
+	if err != nil {
+		return nil, fmt.Errorf("glamour: error tokenizing code: %w", err)
+	}
+	return slices.Collect(it), nil
 }
