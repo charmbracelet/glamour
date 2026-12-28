@@ -86,6 +86,7 @@ func NewTermRenderer(options ...TermRendererOption) (*TermRenderer, error) {
 			),
 			goldmark.WithParserOptions(
 				parser.WithAutoHeadingID(),
+				parser.WithASTTransformers(util.Prioritized(scpAddresses{}, highPriority)),
 			),
 		),
 		ansiOptions: ansi.Options{
