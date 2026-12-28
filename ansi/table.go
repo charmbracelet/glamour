@@ -105,14 +105,14 @@ func (e *TableElement) setBorders(ctx RenderContext) {
 	rules := ctx.options.Styles.Table
 	border := lipgloss.NormalBorder()
 
-	if rules.RowSeparator != nil && rules.ColumnSeparator != nil {
-		border = lipgloss.Border{
-			Top:    *rules.RowSeparator,
-			Bottom: *rules.RowSeparator,
-			Left:   *rules.ColumnSeparator,
-			Right:  *rules.ColumnSeparator,
-			Middle: *rules.CenterSeparator,
-		}
+	if s := rules.RowSeparator; s != nil {
+		border.Top, border.Bottom = *s, *s
+	}
+	if s := rules.ColumnSeparator; s != nil {
+		border.Left, border.Right = *s, *s
+	}
+	if s := rules.CenterSeparator; s != nil {
+		border.Middle = *s
 	}
 	ctx.table.lipgloss.Border(border)
 	ctx.table.lipgloss.BorderTop(false)
