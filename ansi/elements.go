@@ -143,7 +143,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		if node.Parent().(*ast.List).IsOrdered() {
 			e = l
 			if node.Parent().(*ast.List).Start != 1 {
-				e += uint(node.Parent().(*ast.List).Start) - 1 //nolint: gosec
+				e += uint(node.Parent().(*ast.List).Start) - 1
 			}
 		}
 
@@ -179,7 +179,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		n := node.(*ast.Text)
 		s := string(n.Segment.Value(source))
 
-		if n.HardLineBreak() || (n.SoftLineBreak()) {
+		if n.HardLineBreak() || n.SoftLineBreak() {
 			s += "\n"
 		}
 		return Element{
@@ -421,6 +421,11 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	// HTML Elements
 	case ast.KindHTMLBlock:
 		n := node.(*ast.HTMLBlock)
+		if ctx.options.ImageProtocol != ImageProtocolNone {
+			if el := parseHTMLImages(ctx, string(n.Text(source))); el != nil { //nolint: staticcheck
+				return Element{Renderer: el}
+			}
+		}
 		return Element{
 			Renderer: &BaseElement{
 				Token: ctx.SanitizeHTML(string(n.Text(source)), true), //nolint: staticcheck
@@ -429,6 +434,11 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		}
 	case ast.KindRawHTML:
 		n := node.(*ast.RawHTML)
+		if ctx.options.ImageProtocol != ImageProtocolNone {
+			if el := parseHTMLImages(ctx, string(n.Text(source))); el != nil { //nolint: staticcheck
+				return Element{Renderer: el}
+			}
+		}
 		return Element{
 			Renderer: &BaseElement{
 				Token: ctx.SanitizeHTML(string(n.Text(source)), true), //nolint: staticcheck
