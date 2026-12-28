@@ -171,3 +171,60 @@ func TestFormatterErrorsAreReturned(t *testing.T) {
 		t.Fatalf("got %v after %d calls", err, calls)
 	}
 }
+
+// TestWrappedCodeKeepsItsIndentation guards against code being wrapped after it
+// is indented, which leaves only the first line indented.
+func TestWrappedCodeKeepsItsIndentation(t *testing.T) {
+	margin, indent, bar := uint(2), uint(1), "| "
+	for name, tt := range map[string]struct{ theme, markdown, want string }{
+		"highlighted": {"dracula", "```go\naaaa bbbb cccc dddd\n```", "  aaaa bbbb cccc\n  dddd"},
+		"plain":       {"", "```go\naaaa bbbb cccc dddd\n```", "  aaaa bbbb cccc\n  dddd"},
+		"in a quote":  {"dracula", "> ```go\n> aaaa bbbb cccc dddd\n> ```", "|   aaaa bbbb cccc\n|   dddd"},
+		"with tabs":   {"dracula", "```go\n\t\t\taaaa bbbb cccc\n```", "  \t\t\taaaa bbbb\n  cccc"},
+		"that fits":   {"dracula", "```go\naaaa bbbb   cccc\n```", "  aaaa bbbb   cccc"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code := StyleCodeBlock{Theme: tt.theme, StyleBlock: StyleBlock{Margin: &margin}}
+			md := goldmark.New()
+			md.SetRenderer(renderer.NewRenderer(renderer.WithNodeRenderers(
+				util.Prioritized(NewRenderer(Options{WordWrap: 18, Styles: StyleConfig{
+					CodeBlock:  code,
+					BlockQuote: StyleBlock{Indent: &indent, IndentToken: &bar},
+				}}), 1000),
+			)))
+			var out bytes.Buffer
+			if err := md.Convert([]byte(tt.markdown), &out); err != nil {
+				t.Fatal(err)
+			}
+			var lines []string
+			for line := range strings.Lines(xansi.Strip(out.String())) {
+				if line = strings.TrimRight(line, " \n"); line != "" && line != "|" {
+					lines = append(lines, line)
+				}
+			}
+			if got := strings.Join(lines, "\n"); got != tt.want {
+				t.Fatalf("got\n%s\nwant\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestWrapCode(t *testing.T) {
+	// A style that spans lines is written again for each line that is wrapped.
+	const fits = "\x1b[31maaaa\nbbbb\x1b[m"
+	for name, tt := range map[string]struct {
+		code  string
+		width int
+		want  string
+	}{
+		"fits":        {fits, 4, fits},
+		"too wide":    {"aaaa bbbb", 8, "aaaa\nbbbb"},
+		"no wrapping": {"aaaa bbbb", 0, "aaaa bbbb"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := wrapCode(tt.code, tt.width); got != tt.want {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
