@@ -99,6 +99,9 @@ func TestModuleVersionsAreNotEmailLinks(t *testing.T) {
 	for _, input := range []string{
 		"golang.org/x/net@v0.0.0-20210326060303-6b1517762897",
 		"apk-mitm@1.1.0",
+		"u@foo.com-",
+		"u@..com",
+		"u@foo",
 	} {
 		output, err := r.Render(input)
 		if err != nil {
@@ -115,6 +118,19 @@ func TestModuleVersionsAreNotEmailLinks(t *testing.T) {
 	}
 	if !strings.Contains(output, "mailto:user@example.com") {
 		t.Errorf("ordinary email was not rendered as an email link: %q", output)
+	}
+}
+
+func BenchmarkLongLine(b *testing.B) {
+	r, err := NewTermRenderer()
+	if err != nil {
+		b.Fatal(err)
+	}
+	line := strings.Repeat("word ", 8000)
+	for b.Loop() {
+		if _, err := r.Render(line); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 

@@ -27,7 +27,10 @@ const (
 	highPriority = 1000
 )
 
-var linkifyEmailRegexp = regexp.MustCompile(`[-a-zA-Z0-9.!#$%&'*+/=?^_` + "`" + `{|}~]+@[a-zA-Z0-9.-]+\.[a-zA-Z][a-zA-Z0-9-]*`)
+// linkifyEmailRegexp matches addresses whose last label starts with a letter,
+// so that name@1.2.3 is not one. It is tried at every word, and without the ^
+// each try would search the rest of the line.
+var linkifyEmailRegexp = regexp.MustCompile(`^[-a-zA-Z0-9.!#$%&'*+/=?^_` + "`" + `{|}~]+@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?`)
 
 // A TermRendererOption sets an option on a TermRenderer.
 type TermRendererOption func(*TermRenderer) error
