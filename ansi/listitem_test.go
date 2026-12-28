@@ -13,14 +13,14 @@ import (
 )
 
 func TestLaterParagraphsOfAListItem(t *testing.T) {
-	arrow := StyleConfig{Item: StylePrimitive{Format: "--> "}}
-	plain := StyleConfig{
+	arrow := &StyleConfig{Item: StylePrimitive{Format: "--> "}}
+	plain := &StyleConfig{
 		Item:        StylePrimitive{BlockPrefix: "* "},
 		Enumeration: StylePrimitive{BlockPrefix: ". "},
 		Task:        StyleTask{Ticked: "[x] ", Unticked: "[ ] "},
 	}
 	for name, tt := range map[string]struct {
-		styles         StyleConfig
+		styles         *StyleConfig
 		markdown, want string
 	}{
 		"bullet":            {plain, "- a\n\n  b\n\n  c", "* a\n  b\n  c"},
@@ -32,7 +32,7 @@ func TestLaterParagraphsOfAListItem(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			md := goldmark.New(goldmark.WithExtensions(extension.GFM))
 			md.SetRenderer(renderer.NewRenderer(renderer.WithNodeRenderers(
-				util.Prioritized(NewRenderer(Options{WordWrap: 40, Styles: tt.styles}), 1000),
+				util.Prioritized(NewRenderer(Options{WordWrap: 40, Styles: *tt.styles}), 1000),
 			)))
 			var out bytes.Buffer
 			if err := md.Convert([]byte(tt.markdown), &out); err != nil {
