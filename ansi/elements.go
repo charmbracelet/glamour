@@ -72,7 +72,16 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		if node.Parent() != nil {
 			kind := node.Parent().Kind()
 			if kind == ast.KindListItem {
-				return Element{}
+				if startsItem(node) {
+					return Element{}
+				}
+				return Element{
+					Renderer: &itemParagraphElement{
+						marker: func() ElementRenderer {
+							return tr.NewElement(node.Parent(), source).Renderer
+						},
+					},
+				}
 			}
 		}
 		return Element{
@@ -178,8 +187,18 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		n := node.(*ast.Text)
 		s := string(n.Segment.Value(source))
 
-		if n.HardLineBreak() || (n.SoftLineBreak()) {
+		switch {
+		case n.HardLineBreak():
 			s += "\n"
+		case n.SoftLineBreak():
+			// A soft line break is a space unless newlines are preserved.
+			// Paragraphs do this when they finish, but list item text is
+			// rendered without a paragraph element, so do it here.
+			if ctx.options.PreserveNewLines {
+				s += "\n"
+			} else {
+				s += " "
+			}
 		}
 		return Element{
 			Renderer: &BaseElement{
@@ -204,14 +223,10 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		}
 
 	case astext.KindStrikethrough:
-		n := node.(*astext.Strikethrough)
-		s := string(n.Text(source)) //nolint: staticcheck
-		style := ctx.options.Styles.Strikethrough
-
 		return Element{
-			Renderer: &BaseElement{
-				Token: html.UnescapeString(s),
-				Style: style,
+			Renderer: &strikethroughElement{
+				node:   node,
+				source: source,
 			},
 		}
 
@@ -348,11 +363,14 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	case ast.KindFencedCodeBlock:
 		n := node.(*ast.FencedCodeBlock)
 		l := n.Lines().Len()
-		s := ""
+		// Repeated string concatenation copies the accumulated body each time.
+		// A Builder keeps code extraction linear in the total number of bytes.
+		var code strings.Builder
 		for i := 0; i < l; i++ {
 			line := n.Lines().At(i)
-			s += string(line.Value(source))
+			code.Write(line.Value(source))
 		}
+		s := code.String()
 		return Element{
 			Entering: "\n",
 			Renderer: &CodeBlockElement{
@@ -364,11 +382,12 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	case ast.KindCodeBlock:
 		n := node.(*ast.CodeBlock)
 		l := n.Lines().Len()
-		s := ""
+		var code strings.Builder
 		for i := 0; i < l; i++ {
 			line := n.Lines().At(i)
-			s += string(line.Value(source))
+			code.Write(line.Value(source))
 		}
+		s := code.String()
 		return Element{
 			Entering: "\n",
 			Renderer: &CodeBlockElement{
@@ -381,7 +400,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		s := string(n.Text(source)) //nolint: staticcheck
 		return Element{
 			Renderer: &CodeSpanElement{
-				Text:  html.UnescapeString(s),
+				Text:  s,
 				Style: cascadeStyle(ctx.blockStack.Current().Style, ctx.options.Styles.Code, false).StylePrimitive,
 			},
 		}
@@ -429,16 +448,26 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	// HTML Elements
 	case ast.KindHTMLBlock:
 		n := node.(*ast.HTMLBlock)
+		if ctx.options.ImageProtocol != ImageProtocolNone {
+			if el := parseHTMLImages(ctx, string(n.Text(source))); el != nil { //nolint: staticcheck
+				return Element{Renderer: el}
+			}
+		}
 		return Element{
-			Renderer: &BaseElement{
+			Renderer: &literalElement{
 				Token: ctx.SanitizeHTML(string(n.Text(source)), true), //nolint: staticcheck
 				Style: ctx.options.Styles.HTMLBlock.StylePrimitive,
 			},
 		}
 	case ast.KindRawHTML:
 		n := node.(*ast.RawHTML)
+		if ctx.options.ImageProtocol != ImageProtocolNone {
+			if el := parseHTMLImages(ctx, string(n.Text(source))); el != nil { //nolint: staticcheck
+				return Element{Renderer: el}
+			}
+		}
 		return Element{
-			Renderer: &BaseElement{
+			Renderer: &literalElement{
 				Token: ctx.SanitizeHTML(string(n.Text(source)), true), //nolint: staticcheck
 				Style: ctx.options.Styles.HTMLSpan.StylePrimitive,
 			},
