@@ -216,7 +216,7 @@ func (e *ImageElement) displayImage(ctx RenderContext, w io.Writer, url string) 
 		}
 	}
 	if len(seqs.commands) > 0 {
-		*ctx.graphicsCommands = append(*ctx.graphicsCommands, seqs.commands...)
+		ctx.graphicsCommands.add(seqs.commands)
 	}
 	return true, nil
 }

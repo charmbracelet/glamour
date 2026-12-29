@@ -64,16 +64,17 @@ var (
 		"SplitAfter":   strings.SplitAfter,
 		"SplitAfterN":  strings.SplitAfterN,
 		"SplitN":       strings.SplitN,
-		"Title":        cases.Title(language.English).String,
-		"ToLower":      cases.Lower(language.English).String,
-		"ToTitle":      cases.Upper(language.English).String,
-		"ToUpper":      strings.ToUpper,
-		"Trim":         strings.Trim,
-		"TrimLeft":     strings.TrimLeft,
-		"TrimPrefix":   strings.TrimPrefix,
-		"TrimRight":    strings.TrimRight,
-		"TrimSpace":    strings.TrimSpace,
-		"TrimSuffix":   strings.TrimSuffix,
+		// A Caser can have state, so renders must not share one.
+		"Title":      func(s string) string { return cases.Title(language.English).String(s) },
+		"ToLower":    func(s string) string { return cases.Lower(language.English).String(s) },
+		"ToTitle":    func(s string) string { return cases.Upper(language.English).String(s) },
+		"ToUpper":    strings.ToUpper,
+		"Trim":       strings.Trim,
+		"TrimLeft":   strings.TrimLeft,
+		"TrimPrefix": strings.TrimPrefix,
+		"TrimRight":  strings.TrimRight,
+		"TrimSpace":  strings.TrimSpace,
+		"TrimSuffix": strings.TrimSuffix,
 	}
 )
 

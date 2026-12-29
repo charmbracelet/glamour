@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"sync/atomic"
 
 	east "github.com/yuin/goldmark-emoji/ast"
 	"github.com/yuin/goldmark/ast"
@@ -92,8 +93,15 @@ type Options struct {
 }
 
 // ANSIRenderer renders markdown content as ANSI escaped sequences.
+//
+// The first goldmark renderer that it is added to uses its render state, which
+// [ANSIRenderer.NewElement] uses as well. Each later one has a state of its own,
+// so use one for each render to render several documents at the same time.
 type ANSIRenderer struct { //nolint: revive
 	context RenderContext
+
+	// registered is set once a goldmark renderer uses the context.
+	registered atomic.Bool
 }
 
 // NewRenderer returns a new ANSIRenderer with style and options set.
@@ -104,16 +112,20 @@ func NewRenderer(options Options) *ANSIRenderer {
 }
 
 // GraphicsCommands returns the out-of-band graphics protocol sequences
-// (image transmission and placement commands) collected during the last
-// render. Callers using [ImageProtocolKittyPlaceholders] must write these
+// (image transmission and placement commands) collected during all renders
+// so far. Callers using [ImageProtocolKittyPlaceholders] must write these
 // sequences to the terminal before displaying the rendered document, since
 // the document itself only contains Unicode placeholders referencing them.
 func (r *ANSIRenderer) GraphicsCommands() []string {
-	return *r.context.graphicsCommands
+	return r.context.graphicsCommands.all()
 }
 
 // RegisterFuncs implements NodeRenderer.RegisterFuncs.
 func (r *ANSIRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
+	if !r.registered.CompareAndSwap(false, true) {
+		r = &ANSIRenderer{context: r.context.forRender()}
+	}
+
 	// blocks
 	reg.Register(ast.KindDocument, r.renderNode)
 	reg.Register(ast.KindHeading, r.renderNode)
