@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"strings"
 
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
+	xansi "github.com/charmbracelet/x/ansi"
 	astext "github.com/yuin/goldmark/extension/ast"
 )
 
@@ -165,7 +167,9 @@ func (e *TableHeadElement) Finish(_ io.Writer, ctx RenderContext) error {
 		return nil
 	}
 
-	ctx.table.lipgloss.Headers(ctx.table.header...)
+	if strings.TrimSpace(xansi.Strip(strings.Join(ctx.table.header, ""))) != "" {
+		ctx.table.lipgloss.Headers(ctx.table.header...)
+	}
 	ctx.table.header = []string{}
 	return nil
 }
@@ -187,7 +191,8 @@ func (e *TableCellElement) Render(_ io.Writer, ctx RenderContext) error {
 			if err := child.Render(&bb, ctx); err != nil {
 				return fmt.Errorf("glamour: error rendering: %w", err)
 			}
-			el := &BaseElement{
+			// It is rendered already, so its backslashes are not escapes.
+			el := &literalElement{
 				Token: bb.String(),
 				Style: style,
 			}

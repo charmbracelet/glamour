@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"strings"
 
 	"github.com/yuin/goldmark"
 	emoji "github.com/yuin/goldmark-emoji"
@@ -19,6 +20,7 @@ import (
 	"github.com/yuin/goldmark/util"
 
 	"charm.land/glamour/v2/ansi"
+	"charm.land/glamour/v2/internal/controls"
 	styles "charm.land/glamour/v2/styles"
 )
 
@@ -86,7 +88,11 @@ func NewTermRenderer(options ...TermRendererOption) (*TermRenderer, error) {
 			),
 			goldmark.WithParserOptions(
 				parser.WithAutoHeadingID(),
-				parser.WithASTTransformers(util.Prioritized(scpAddresses{}, highPriority)),
+				parser.WithASTTransformers(
+					util.Prioritized(scpAddresses{}, highPriority),
+					// It joins text that scpAddresses has to see first.
+					util.Prioritized(splitCommands{}, highPriority+1),
+				),
 			),
 		),
 		ansiOptions: ansi.Options{
@@ -328,6 +334,17 @@ func WithRemoteImageNotLoadedNote(note string) TermRendererOption {
 	}
 }
 
+// WithImageCache shares the given image cache with the renderer. Renderers
+// created for the same document, e.g. to re-render it at a new width when
+// the terminal is resized, can share a cache so the document's images aren't
+// read, fetched, decoded, and encoded all over again.
+func WithImageCache(cache *ansi.ImageCache) TermRendererOption {
+	return func(tr *TermRenderer) error {
+		tr.ansiOptions.ImageCache = cache
+		return nil
+	}
+}
+
 // WithOptions sets multiple TermRenderer options within a single TermRendererOption.
 func WithOptions(options ...TermRendererOption) TermRendererOption {
 	return func(tr *TermRenderer) error {
@@ -362,7 +379,7 @@ func (tr *TermRenderer) Write(b []byte) (int, error) {
 // Close must be called after writing to TermRenderer. You can then retrieve
 // the rendered markdown by calling Read.
 func (tr *TermRenderer) Close() error {
-	err := tr.md.Convert(tr.buf.Bytes(), &tr.renderBuf)
+	err := tr.md.Convert(withoutControls(tr.buf.Bytes()), &tr.renderBuf)
 	if err != nil {
 		return fmt.Errorf("glamour: error converting markdown: %w", err)
 	}
@@ -384,8 +401,16 @@ func (tr *TermRenderer) RenderBytes(in []byte) ([]byte, error) {
 	// size the buffer up front rather than letting it double its way
 	// there and recopy the document at every step.
 	buf.Grow(len(in) * 3)
-	err := tr.md.Convert(in, &buf)
+	err := tr.md.Convert(withoutControls(in), &buf)
 	return buf.Bytes(), err
+}
+
+// withoutControls returns the source without the commands and control
+// characters that the terminal would act on.
+func withoutControls(source []byte) []byte {
+	// A carriage return is a line break in Markdown.
+	s := strings.ReplaceAll(string(source), "\r\n", "\n")
+	return []byte(controls.Remove(strings.ReplaceAll(s, "\r", "\n")))
 }
 
 // GraphicsCommands returns the out-of-band graphics protocol sequences

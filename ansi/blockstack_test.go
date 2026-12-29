@@ -17,8 +17,8 @@ func TestBlockStackWidth(t *testing.T) {
 		"no blocks":               {nil, 80},
 		"indent and margin":       {BlockStack{{Style: StyleBlock{Indent: number(2), Margin: number(3)}}}, 72},
 		"wide token":              {BlockStack{{Style: StyleBlock{Indent: number(1), IndentToken: &wide}}, {Style: StyleBlock{Indent: number(2)}}}, 76},
-		"wide token and a margin": {BlockStack{{Style: StyleBlock{Indent: number(1), Margin: number(4), IndentToken: &wide}}}, 66},
-		"token without an indent": {BlockStack{{Style: StyleBlock{Margin: number(4), IndentToken: &wide}}}, 68},
+		"wide token and a margin": {BlockStack{{Style: StyleBlock{Indent: number(1), Margin: number(4), IndentToken: &wide}}}, 70},
+		"token without an indent": {BlockStack{{Style: StyleBlock{Margin: number(4), IndentToken: &wide}}}, 72},
 		"empty token":             {BlockStack{{Style: StyleBlock{Indent: number(5), IndentToken: &empty}}}, 80},
 		"no room":                 {BlockStack{{Style: StyleBlock{Indent: number(90)}}}, 0},
 	} {

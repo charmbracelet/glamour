@@ -9,6 +9,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/yuin/goldmark/util"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )
@@ -33,7 +34,9 @@ func formatToken(format string, token string) (string, error) {
 	}
 
 	err = tmpl.Execute(&b, v)
-	return b.String(), err
+	// A template can cut a character in half, and some terminals take the rest
+	// for the start of a command.
+	return strings.ToValidUTF8(b.String(), "\uFFFD"), err
 }
 
 func renderText(w io.Writer, rules StylePrimitive, s string) (int, error) { //nolint:unparam
@@ -147,30 +150,8 @@ func (e *BaseElement) doRender(w io.Writer, st1, st2 StylePrimitive, literal boo
 		}
 	}
 	if !literal {
-		s = escapeReplacer.Replace(s)
+		s = string(util.UnescapePunctuations([]byte(s)))
 	}
 	_, _ = renderText(w, st2, s)
 	return nil
 }
-
-// https://www.markdownguide.org/basic-syntax/#characters-you-can-escape
-var escapeReplacer = strings.NewReplacer(
-	"\\\\", "\\",
-	"\\`", "`",
-	"\\*", "*",
-	"\\_", "_",
-	"\\{", "{",
-	"\\}", "}",
-	"\\[", "[",
-	"\\]", "]",
-	"\\<", "<",
-	"\\>", ">",
-	"\\(", "(",
-	"\\)", ")",
-	"\\#", "#",
-	"\\+", "+",
-	"\\-", "-",
-	"\\.", ".",
-	"\\!", "!",
-	"\\|", "|",
-)

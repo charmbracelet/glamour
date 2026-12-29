@@ -3,15 +3,36 @@ package ansi
 import (
 	"bytes"
 	"fmt"
-	"html"
 	"io"
+	"regexp"
 	"strings"
 
-	"charm.land/glamour/v2/internal/autolink"
 	east "github.com/yuin/goldmark-emoji/ast"
 	"github.com/yuin/goldmark/ast"
 	astext "github.com/yuin/goldmark/extension/ast"
 )
+
+var lineBreakTag = regexp.MustCompile(`(?i)^<br\s*/?>$`)
+
+// isLineBreakTag reports whether node is a <br> tag.
+func isLineBreakTag(node ast.Node, source []byte) bool {
+	raw, ok := node.(*ast.RawHTML)
+	return ok && lineBreakTag.Match(raw.Segments.Value(source))
+}
+
+// startsLine reports whether only spaces come between node and a <br> tag
+// before it. The parser can split those over several nodes.
+func startsLine(node ast.Node, source []byte) bool {
+	prev := node.PreviousSibling()
+	for prev != nil {
+		text, ok := prev.(*ast.Text)
+		if !ok || strings.Trim(string(text.Segment.Value(source)), " ") != "" {
+			break
+		}
+		prev = prev.PreviousSibling()
+	}
+	return isLineBreakTag(prev, source)
+}
 
 // ElementRenderer is called when entering a markdown node.
 type ElementRenderer interface {
@@ -121,11 +142,19 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			n = n.Parent()
 		}
 
+		// A nested list that is the last item of its parent list item would
+		// otherwise emit a trailing blank line for each level of nesting,
+		// accumulating extra blank lines after deeply nested items (#102).
+		newline := true
+		if p := node.Parent(); p != nil && p.Kind() == ast.KindListItem && p.NextSibling() == nil && node.NextSibling() == nil {
+			newline = false
+		}
+
 		e := &BlockElement{
 			Block:   &bytes.Buffer{},
 			Style:   cascadeStyle(ctx.blockStack.Current().Style, s, false),
 			Margin:  true,
-			Newline: true,
+			Newline: newline,
 		}
 		return Element{
 			Entering: "\n",
@@ -142,7 +171,8 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			l++
 			n = n.PreviousSibling()
 		}
-		if node.Parent().(*ast.List).IsOrdered() {
+		ordered := node.Parent().(*ast.List).IsOrdered()
+		if ordered {
 			e = l
 			if node.Parent().(*ast.List).Start != 1 {
 				e += uint(node.Parent().(*ast.List).Start) - 1
@@ -160,18 +190,20 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			node.FirstChild().FirstChild().Kind() == astext.KindTaskCheckBox {
 			nc := node.FirstChild().FirstChild().(*astext.TaskCheckBox)
 
-			return Element{
-				Exiting: post,
-				Renderer: &TaskElement{
-					Checked: nc.IsChecked,
-				},
+			var task ElementRenderer = &TaskElement{Checked: nc.IsChecked}
+			if ordered {
+				task = &CompoundElement{Elements: []ElementRenderer{
+					&ItemElement{IsOrdered: true, Enumeration: e},
+					task,
+				}}
 			}
+			return Element{Exiting: post, Renderer: task}
 		}
 
 		return Element{
 			Exiting: post,
 			Renderer: &ItemElement{
-				IsOrdered:   node.Parent().(*ast.List).IsOrdered(),
+				IsOrdered:   ordered,
 				Enumeration: e,
 			},
 		}
@@ -179,9 +211,15 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	// Text Elements
 	case ast.KindText:
 		n := node.(*ast.Text)
-		s := string(n.Segment.Value(source))
+		// Decode first, as that would replace the mark of a hard line break.
+		s := unescapeEntities(string(n.Segment.Value(source)))
+		if isInsideTable(n) && startsLine(n, source) {
+			s = strings.TrimLeft(s, " ") // It would indent the new line.
+		}
 
 		switch {
+		case n.HardLineBreak() && ctx.blockStack.Current().reflow:
+			s += hardLineBreak
 		case n.HardLineBreak():
 			s += "\n"
 		case n.SoftLineBreak():
@@ -196,7 +234,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		}
 		return Element{
 			Renderer: &BaseElement{
-				Token: html.UnescapeString(s),
+				Token: s,
 				Style: ctx.options.Styles.Text,
 			},
 		}
@@ -250,7 +288,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 				linkType: linkTypeRegular,
 			}
 			text = linkWithSuffix(tl, ctx.table.tableLinks)
-			children = []ElementRenderer{&BaseElement{Token: text}}
+			children = []ElementRenderer{&literalElement{Token: text}}
 		} else {
 			nn := n.FirstChild()
 			for nn != nil {
@@ -289,19 +327,10 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 
 		var renderer ElementRenderer
 		if isFooterLinks {
-			domain := linkDomain(u)
-			tl := tableLink{
-				content:  domain,
-				href:     u,
-				linkType: linkTypeAuto,
-			}
-			if shortned, ok := autolink.Detect(u); ok {
-				tl.content = shortned
-			}
-			text := linkWithSuffix(tl, ctx.table.tableLinks)
+			text := linkWithSuffix(newTableAutoLink(u), ctx.table.tableLinks)
 
 			renderer = &LinkElement{
-				Children: []ElementRenderer{&BaseElement{Token: text}},
+				Children: []ElementRenderer{&literalElement{Token: text}},
 				URL:      u,
 				SkipHref: true,
 			}
@@ -319,7 +348,11 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	// Images
 	case ast.KindImage:
 		n := node.(*ast.Image)
-		text := string(n.Text(source)) //nolint: staticcheck
+		content, err := nodeContent(node, source)
+		if err != nil {
+			content = n.Text(source) //nolint: staticcheck
+		}
+		text := string(content)
 		isFooterLinks := !ctx.options.InlineTableLinks && isInsideTable(node)
 
 		if isFooterLinks {
@@ -439,21 +472,24 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			}
 		}
 		return Element{
-			Renderer: &literalElement{
-				Token: ctx.SanitizeHTML(string(n.Text(source)), true), //nolint: staticcheck
+			Renderer: &htmlElement{
+				HTML:  string(n.Text(source)), //nolint: staticcheck
 				Style: ctx.options.Styles.HTMLBlock.StylePrimitive,
 			},
 		}
 	case ast.KindRawHTML:
 		n := node.(*ast.RawHTML)
+		if isInsideTable(n) && isLineBreakTag(n, source) {
+			return Element{Renderer: &BaseElement{Token: "\n"}}
+		}
 		if ctx.options.ImageProtocol != ImageProtocolNone {
 			if el := parseHTMLImages(ctx, string(n.Text(source))); el != nil { //nolint: staticcheck
 				return Element{Renderer: el}
 			}
 		}
 		return Element{
-			Renderer: &literalElement{
-				Token: ctx.SanitizeHTML(string(n.Text(source)), true), //nolint: staticcheck
+			Renderer: &htmlElement{
+				HTML:  string(n.Text(source)), //nolint: staticcheck
 				Style: ctx.options.Styles.HTMLSpan.StylePrimitive,
 			},
 		}
