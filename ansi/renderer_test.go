@@ -3,11 +3,13 @@ package ansi
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/yuin/goldmark"
 	emoji "github.com/yuin/goldmark-emoji"
@@ -199,32 +201,19 @@ func TestResolveRelativeURL(t *testing.T) {
 	}
 }
 
-func TestEscapeReplacer(t *testing.T) {
-	// Any ASCII punctuation character may be backslash-escaped in CommonMark,
-	// and glamour must strip the backslash for all of them. The previous list
-	// was missing several; \~ (issue #503) is the most visible since ~ is used
-	// for strikethrough.
-	cases := map[string]string{
-		`\~`: `~`,
-		`\"`: `"`,
-		`\$`: `$`,
-		`\%`: `%`,
-		`\&`: `&`,
-		`\'`: `'`,
-		`\,`: `,`,
-		`\/`: `/`,
-		`\:`: `:`,
-		`\;`: `;`,
-		`\=`: `=`,
-		`\?`: `?`,
-		`\@`: `@`,
-		`\^`: `^`,
-		`\*`: `*`, // already worked; guards against regression
-		`\\`: `\`,
-	}
-	for in, want := range cases {
-		if got := escapeReplacer.Replace(in); got != want {
-			t.Errorf("escapeReplacer.Replace(%q) = %q, want %q", in, got, want)
+func TestBackslashEscapes(t *testing.T) {
+	const table = "| h |\n|---|\n| %s |"
+	for in, want := range map[string]string{
+		`\!\"\#\$\%\&\'\(\)\*\+\,\-\.\/\:\;\<\=\>\?\@\[\\\]\^\_\{\|\}\~`: "!\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~",
+		`\a \\~ \\\~`:               `\a \~ \~`,
+		"`\\~`":                     `\~`,
+		"[`\\~` \\~](http://e.com)": `\~ ~ http://e.com`,
+		fmt.Sprintf(table, "[`\\~` \\~](http://e.com)"): `h \~ ~[1] [1]: \~ ~ http://e.com`,
+	} {
+		out, _ := renderImage(t, Options{WordWrap: 80}, in)
+		text := strings.NewReplacer("─", " ", "\u00a0", " ").Replace(xansi.Strip(out))
+		if got := strings.Join(strings.Fields(text), " "); got != want {
+			t.Errorf("%s: got %q, want %q", in, got, want)
 		}
 	}
 }

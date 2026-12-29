@@ -9,6 +9,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/yuin/goldmark/util"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )
@@ -149,48 +150,8 @@ func (e *BaseElement) doRender(w io.Writer, st1, st2 StylePrimitive, literal boo
 		}
 	}
 	if !literal {
-		s = escapeReplacer.Replace(s)
+		s = string(util.UnescapePunctuations([]byte(s)))
 	}
 	_, _ = renderText(w, st2, s)
 	return nil
 }
-
-// escapeReplacer strips the backslash from backslash-escaped ASCII punctuation.
-// CommonMark allows any ASCII punctuation character to be escaped, so every
-// such character is listed here (the previous list followed markdownguide.org
-// and was missing several, e.g. `\~`; see issue #503).
-// https://spec.commonmark.org/0.31.2/#backslash-escapes
-var escapeReplacer = strings.NewReplacer(
-	"\\\\", "\\",
-	"\\!", "!",
-	"\\\"", "\"",
-	"\\#", "#",
-	"\\$", "$",
-	"\\%", "%",
-	"\\&", "&",
-	"\\'", "'",
-	"\\(", "(",
-	"\\)", ")",
-	"\\*", "*",
-	"\\+", "+",
-	"\\,", ",",
-	"\\-", "-",
-	"\\.", ".",
-	"\\/", "/",
-	"\\:", ":",
-	"\\;", ";",
-	"\\<", "<",
-	"\\=", "=",
-	"\\>", ">",
-	"\\?", "?",
-	"\\@", "@",
-	"\\[", "[",
-	"\\]", "]",
-	"\\^", "^",
-	"\\_", "_",
-	"\\`", "`",
-	"\\{", "{",
-	"\\|", "|",
-	"\\}", "}",
-	"\\~", "~",
-)

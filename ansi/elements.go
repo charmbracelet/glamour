@@ -249,7 +249,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 				linkType: linkTypeRegular,
 			}
 			text = linkWithSuffix(tl, ctx.table.tableLinks)
-			children = []ElementRenderer{&BaseElement{Token: text}}
+			children = []ElementRenderer{&literalElement{Token: text}}
 		} else {
 			nn := n.FirstChild()
 			for nn != nil {
