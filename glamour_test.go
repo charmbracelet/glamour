@@ -12,6 +12,7 @@ import (
 
 	"charm.land/glamour/v2/ansi"
 	"charm.land/glamour/v2/styles"
+	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 )
 
@@ -374,6 +375,22 @@ func TestTableCellCodeSpanBackslashes(t *testing.T) {
 	}
 	if len(want) > 0 {
 		t.Errorf("rows %v not found in output:\n%s", want, result)
+	}
+}
+
+func TestEmphasisDelimiters(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"**see [docs](https://example.com) now**", "**see docs https://example.com now**"},
+		{"*[guide](#next)*", "*guide*"},
+		{"**<br>**", ""},
+	} {
+		out, err := Render(tc.input, styles.NoTTYStyle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(xansi.Strip(out)); got != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.input, got, tc.want)
+		}
 	}
 }
 
