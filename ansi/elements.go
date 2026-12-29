@@ -3,7 +3,6 @@ package ansi
 import (
 	"bytes"
 	"fmt"
-	"html"
 	"io"
 	"strings"
 
@@ -196,7 +195,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		}
 		return Element{
 			Renderer: &BaseElement{
-				Token: html.UnescapeString(s),
+				Token: unescapeEntities(s),
 				Style: ctx.options.Styles.Text,
 			},
 		}

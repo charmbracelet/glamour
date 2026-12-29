@@ -885,6 +885,8 @@ func localImagePath(s string) string {
 	return filepath.FromSlash(p)
 }
 
+var lineBreaks = strings.NewReplacer("\t", "", "\n", "", "\r", "")
+
 // parseHTMLImages extracts <img> tags from HTML and returns an ImageElement
 // for each one found. Returns nil if no images are found.
 func parseHTMLImages(ctx RenderContext, html string) ElementRenderer {
@@ -903,7 +905,8 @@ func parseHTMLImages(ctx RenderContext, html string) ElementRenderer {
 			// markup next to each other, with a space between them.
 			elements = append(elements, spaceElement{})
 		}
-		src := m[1]
+		// Browsers remove tabs and line breaks from URLs as well.
+		src := lineBreaks.Replace(m[1])
 		elements = append(elements, &ImageElement{
 			Text:    "",
 			BaseURL: ctx.options.BaseURL,

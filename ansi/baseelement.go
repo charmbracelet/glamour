@@ -33,7 +33,9 @@ func formatToken(format string, token string) (string, error) {
 	}
 
 	err = tmpl.Execute(&b, v)
-	return b.String(), err
+	// A template can cut a character in half, and some terminals take the rest
+	// for the start of a command.
+	return strings.ToValidUTF8(b.String(), "\uFFFD"), err
 }
 
 func renderText(w io.Writer, rules StylePrimitive, s string) (int, error) { //nolint:unparam

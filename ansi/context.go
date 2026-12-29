@@ -2,7 +2,6 @@ package ansi
 
 import (
 	"fmt"
-	"html"
 	"io"
 	"strings"
 
@@ -55,7 +54,7 @@ func (ctx RenderContext) SanitizeHTML(s string, trimSpaces bool) string {
 		s = strings.TrimSpace(s)
 	}
 
-	return html.UnescapeString(s)
+	return unescapeEntities(s)
 }
 
 // flushPendingImages writes any pending graphics protocol sequences to w.

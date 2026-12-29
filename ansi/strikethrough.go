@@ -2,7 +2,6 @@ package ansi
 
 import (
 	"fmt"
-	"html"
 	"io"
 
 	"github.com/yuin/goldmark/ast"
@@ -35,7 +34,7 @@ func (e *strikethroughElement) StyleOverrideRender(w io.Writer, ctx RenderContex
 
 func (e *strikethroughElement) baseElement(style StylePrimitive) *BaseElement {
 	// Text transforms operate on plain text, as they did before child rendering.
-	return &BaseElement{Token: html.UnescapeString(string(e.node.Text(e.source))), Style: style} //nolint:staticcheck
+	return &BaseElement{Token: unescapeEntities(string(e.node.Text(e.source))), Style: style} //nolint:staticcheck
 }
 
 func (e *strikethroughElement) doRender(w io.Writer, ctx RenderContext, base, style StylePrimitive) error {
