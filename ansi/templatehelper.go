@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"text/template"
+	"unicode/utf8"
 
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -14,12 +15,7 @@ var (
 	TemplateFuncMap = template.FuncMap{
 		"Left": func(values ...interface{}) string {
 			s := values[0].(string)
-			n := values[1].(int)
-			if n > len(s) {
-				n = len(s)
-			}
-
-			return s[:n]
+			return s[:cutBefore(s, values[1].(int))]
 		},
 		"Matches": func(values ...interface{}) bool {
 			ok, _ := regexp.MatchString(values[1].(string), values[0].(string))
@@ -27,15 +23,12 @@ var (
 		},
 		"Mid": func(values ...interface{}) string {
 			s := values[0].(string)
-			l := values[1].(int)
-			if l > len(s) {
-				l = len(s)
-			}
+			l := cutAfter(s, values[1].(int))
 
 			if len(values) > 2 { //nolint:mnd
-				r := values[2].(int)
-				if r > len(s) {
-					r = len(s)
+				r := cutBefore(s, values[2].(int))
+				if r < l {
+					return ""
 				}
 				return s[l:r]
 			}
@@ -43,15 +36,14 @@ var (
 		},
 		"Right": func(values ...interface{}) string {
 			s := values[0].(string)
-			n := len(s) - values[1].(int)
-			if n < 0 {
-				n = 0
-			}
-
-			return s[n:]
+			return s[cutAfter(s, len(s)-max(0, values[1].(int))):]
 		},
 		"Last": func(values ...interface{}) string {
-			return values[0].([]string)[len(values[0].([]string))-1]
+			list := values[0].([]string)
+			if len(list) == 0 {
+				return ""
+			}
+			return list[len(list)-1]
 		},
 		// strings functions
 		"Compare":      strings.Compare, // 1.5+ only
@@ -84,3 +76,23 @@ var (
 		"TrimSuffix":   strings.TrimSuffix,
 	}
 )
+
+// cutBefore returns the last index up to i where s can be cut, which is never
+// outside of it or inside a character. Half of a character can be a byte that
+// some terminals take for the start of a command.
+func cutBefore(s string, i int) int {
+	i = max(0, min(i, len(s)))
+	for i > 0 && i < len(s) && !utf8.RuneStart(s[i]) {
+		i--
+	}
+	return i
+}
+
+// cutAfter is like cutBefore, but returns the first index from i.
+func cutAfter(s string, i int) int {
+	i = max(0, min(i, len(s)))
+	for i < len(s) && !utf8.RuneStart(s[i]) {
+		i++
+	}
+	return i
+}

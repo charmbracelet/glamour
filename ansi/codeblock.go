@@ -3,24 +3,24 @@ package ansi
 import (
 	"fmt"
 	"io"
-	"sync"
+	"slices"
+	"strings"
 
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/quick"
-	"github.com/alecthomas/chroma/v2/styles"
+	"charm.land/lipgloss/v2"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/formatters"
+	"github.com/alecthomas/chroma/v3/lexers"
+	"github.com/alecthomas/chroma/v3/styles"
 )
 
 const (
-	// The chroma style theme name used for rendering.
+	// The name given to the chroma style built from a style's own chroma
+	// section. It is not registered, so it is not looked up by name.
 	chromaStyleTheme = "charm"
 
 	// The chroma formatter name used for rendering.
 	chromaFormatter = "terminal256"
 )
-
-// mutex for synchronizing access to the chroma style registry.
-// Related https://github.com/alecthomas/chroma/pull/650
-var mutex = sync.Mutex{}
 
 // A CodeBlockElement is used to render code blocks.
 type CodeBlockElement struct {
@@ -79,73 +79,131 @@ func (e *CodeBlockElement) Render(w io.Writer, ctx RenderContext) error {
 	if len(ctx.options.ChromaFormatter) > 0 {
 		formatter = ctx.options.ChromaFormatter
 	}
-	theme := rules.Theme
 
+	var style *chroma.Style
 	if rules.Chroma != nil {
-		theme = chromaStyleTheme
-		mutex.Lock()
-		// Don't register the style if it's already registered.
-		_, ok := styles.Registry[theme]
-		if !ok {
-			styles.Register(chroma.MustNewStyle(theme,
-				chroma.StyleEntries{
-					chroma.Text:                chromaStyle(rules.Chroma.Text),
-					chroma.Error:               chromaStyle(rules.Chroma.Error),
-					chroma.Comment:             chromaStyle(rules.Chroma.Comment),
-					chroma.CommentPreproc:      chromaStyle(rules.Chroma.CommentPreproc),
-					chroma.Keyword:             chromaStyle(rules.Chroma.Keyword),
-					chroma.KeywordReserved:     chromaStyle(rules.Chroma.KeywordReserved),
-					chroma.KeywordNamespace:    chromaStyle(rules.Chroma.KeywordNamespace),
-					chroma.KeywordType:         chromaStyle(rules.Chroma.KeywordType),
-					chroma.Operator:            chromaStyle(rules.Chroma.Operator),
-					chroma.Punctuation:         chromaStyle(rules.Chroma.Punctuation),
-					chroma.Name:                chromaStyle(rules.Chroma.Name),
-					chroma.NameBuiltin:         chromaStyle(rules.Chroma.NameBuiltin),
-					chroma.NameTag:             chromaStyle(rules.Chroma.NameTag),
-					chroma.NameAttribute:       chromaStyle(rules.Chroma.NameAttribute),
-					chroma.NameClass:           chromaStyle(rules.Chroma.NameClass),
-					chroma.NameConstant:        chromaStyle(rules.Chroma.NameConstant),
-					chroma.NameDecorator:       chromaStyle(rules.Chroma.NameDecorator),
-					chroma.NameException:       chromaStyle(rules.Chroma.NameException),
-					chroma.NameFunction:        chromaStyle(rules.Chroma.NameFunction),
-					chroma.NameOther:           chromaStyle(rules.Chroma.NameOther),
-					chroma.Literal:             chromaStyle(rules.Chroma.Literal),
-					chroma.LiteralNumber:       chromaStyle(rules.Chroma.LiteralNumber),
-					chroma.LiteralDate:         chromaStyle(rules.Chroma.LiteralDate),
-					chroma.LiteralString:       chromaStyle(rules.Chroma.LiteralString),
-					chroma.LiteralStringEscape: chromaStyle(rules.Chroma.LiteralStringEscape),
-					chroma.GenericDeleted:      chromaStyle(rules.Chroma.GenericDeleted),
-					chroma.GenericEmph:         chromaStyle(rules.Chroma.GenericEmph),
-					chroma.GenericInserted:     chromaStyle(rules.Chroma.GenericInserted),
-					chroma.GenericStrong:       chromaStyle(rules.Chroma.GenericStrong),
-					chroma.GenericSubheading:   chromaStyle(rules.Chroma.GenericSubheading),
-					chroma.Background:          chromaStyle(rules.Chroma.Background),
-				}))
+		// Build the style for this render. Registering it under a fixed
+		// name would keep the first style built in the process.
+		var err error
+		style, err = chroma.NewStyle(chromaStyleTheme,
+			chroma.StyleEntries{
+				chroma.Text:                chromaStyle(rules.Chroma.Text),
+				chroma.Error:               chromaStyle(rules.Chroma.Error),
+				chroma.Comment:             chromaStyle(rules.Chroma.Comment),
+				chroma.CommentPreproc:      chromaStyle(rules.Chroma.CommentPreproc),
+				chroma.Keyword:             chromaStyle(rules.Chroma.Keyword),
+				chroma.KeywordReserved:     chromaStyle(rules.Chroma.KeywordReserved),
+				chroma.KeywordNamespace:    chromaStyle(rules.Chroma.KeywordNamespace),
+				chroma.KeywordType:         chromaStyle(rules.Chroma.KeywordType),
+				chroma.Operator:            chromaStyle(rules.Chroma.Operator),
+				chroma.Punctuation:         chromaStyle(rules.Chroma.Punctuation),
+				chroma.Name:                chromaStyle(rules.Chroma.Name),
+				chroma.NameBuiltin:         chromaStyle(rules.Chroma.NameBuiltin),
+				chroma.NameTag:             chromaStyle(rules.Chroma.NameTag),
+				chroma.NameAttribute:       chromaStyle(rules.Chroma.NameAttribute),
+				chroma.NameClass:           chromaStyle(rules.Chroma.NameClass),
+				chroma.NameConstant:        chromaStyle(rules.Chroma.NameConstant),
+				chroma.NameDecorator:       chromaStyle(rules.Chroma.NameDecorator),
+				chroma.NameException:       chromaStyle(rules.Chroma.NameException),
+				chroma.NameFunction:        chromaStyle(rules.Chroma.NameFunction),
+				chroma.NameOther:           chromaStyle(rules.Chroma.NameOther),
+				chroma.Literal:             chromaStyle(rules.Chroma.Literal),
+				chroma.LiteralNumber:       chromaStyle(rules.Chroma.LiteralNumber),
+				chroma.LiteralDate:         chromaStyle(rules.Chroma.LiteralDate),
+				chroma.LiteralString:       chromaStyle(rules.Chroma.LiteralString),
+				chroma.LiteralStringEscape: chromaStyle(rules.Chroma.LiteralStringEscape),
+				chroma.GenericDeleted:      chromaStyle(rules.Chroma.GenericDeleted),
+				chroma.GenericEmph:         chromaStyle(rules.Chroma.GenericEmph),
+				chroma.GenericInserted:     chromaStyle(rules.Chroma.GenericInserted),
+				chroma.GenericStrong:       chromaStyle(rules.Chroma.GenericStrong),
+				chroma.GenericSubheading:   chromaStyle(rules.Chroma.GenericSubheading),
+				chroma.Background:          chromaStyle(rules.Chroma.Background),
+			})
+		if err != nil {
+			return fmt.Errorf("glamour: error building chroma style: %w", err)
 		}
-		mutex.Unlock()
+	} else if len(rules.Theme) > 0 {
+		style = styles.Get(rules.Theme)
 	}
 
-	iw := NewIndentWriter(w, int(indentation+margin), func(_ io.Writer) {
-		_, _ = renderText(w, bs.Current().Style.StylePrimitive, " ")
-	})
-	defer iw.Close() //nolint:errcheck
-
-	if len(theme) > 0 {
-		_, _ = renderText(iw, bs.Current().Style.StylePrimitive, rules.BlockPrefix)
-
-		err := quick.Highlight(iw, e.Code, e.Language, formatter, theme)
-		if err != nil {
+	var code strings.Builder
+	if style != nil {
+		_, _ = renderText(&code, bs.Current().Style.StylePrimitive, rules.BlockPrefix)
+		if err := highlight(&code, e.Code, e.Language, formatter, style); err != nil {
 			return fmt.Errorf("glamour: error highlighting code: %w", err)
 		}
-		_, _ = renderText(iw, bs.Current().Style.StylePrimitive, rules.BlockSuffix)
-		return nil
+		_, _ = renderText(&code, bs.Current().Style.StylePrimitive, rules.BlockSuffix)
+	} else {
+		// fallback rendering
+		el := &literalElement{
+			Token: e.Code,
+			Style: rules.StylePrimitive,
+		}
+		if err := el.Render(&code, ctx); err != nil {
+			return err
+		}
 	}
 
-	// fallback rendering
-	el := &BaseElement{
-		Token: e.Code,
-		Style: rules.StylePrimitive,
+	indent := int(indentation + margin)
+	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, indent, bs.Len()))
+	defer iw.Close() //nolint:errcheck
+	if _, err := io.WriteString(iw, wrapCode(code.String(), int(bs.Width(ctx))-indent)); err != nil {
+		return fmt.Errorf("glamour: error writing code: %w", err)
+	}
+	return nil
+}
+
+// wrapCode wraps lines wider than width, so that the enclosing block does not
+// wrap them after they are indented, which would leave the rest of the line
+// without its indentation.
+func wrapCode(code string, width int) string {
+	// Wrap counts a tab as one cell, and Width does not count it.
+	if width <= 0 || lipgloss.Width(strings.ReplaceAll(code, "\t", " ")) <= width {
+		return code
+	}
+	return lipgloss.Wrap(code, width, wrapBreakpoints)
+}
+
+// highlight writes code to w, colored with style. It chooses the lexer and
+// the formatter as quick.Highlight does, but takes the style itself rather
+// than the name of a registered one. Code that the lexer cannot handle is
+// written as plain text, so that it does not cost the rest of the document.
+func highlight(w io.Writer, code, language, formatter string, style *chroma.Style) error {
+	l := lexers.Get(language)
+	if l == nil {
+		l = lexers.Analyse(code)
+	}
+	if l == nil {
+		l = lexers.Fallback
 	}
 
-	return el.Render(iw, ctx)
+	f := formatters.Get(formatter)
+	if f == nil {
+		f = formatters.Fallback
+	}
+
+	tokens, err := tokenise(l, code)
+	if err != nil {
+		if tokens, err = tokenise(lexers.Fallback, code); err != nil {
+			return err
+		}
+	}
+	if err := f.Format(w, style, slices.Values(tokens)); err != nil {
+		return fmt.Errorf("glamour: error formatting code: %w", err)
+	}
+	return nil
+}
+
+// tokenise runs the lexer to its end, as it can panic part way.
+func tokenise(l chroma.Lexer, code string) (tokens []chroma.Token, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("glamour: error tokenizing code: %v", p)
+		}
+	}()
+	it, err := chroma.Coalesce(l).Tokenise(code)
+	if err != nil {
+		return nil, fmt.Errorf("glamour: error tokenizing code: %w", err)
+	}
+	return slices.Collect(it), nil
 }

@@ -9,6 +9,10 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
+// hardLineBreak stands for a hard line break in a paragraph until the other
+// newlines have been replaced with spaces.
+const hardLineBreak = "\x00"
+
 // A ParagraphElement is used to render individual paragraphs.
 type ParagraphElement struct {
 	First bool
@@ -25,6 +29,8 @@ func (e *ParagraphElement) Render(w io.Writer, ctx RenderContext) error {
 	be := BlockElement{
 		Block: &bytes.Buffer{},
 		Style: cascadeStyle(bs.Current().Style, rules, false),
+
+		reflow: !ctx.options.PreserveNewLines,
 	}
 	bs.Push(be)
 
@@ -39,11 +45,11 @@ func (e *ParagraphElement) Finish(w io.Writer, ctx RenderContext) error {
 	rules := bs.Current().Style
 
 	mw := NewMarginWriter(ctx, w, rules)
-	defer mw.Close() //nolint:errcheck
 	if len(strings.TrimSpace(bs.Current().Block.String())) > 0 {
 		blk := bs.Current().Block.String()
-		if !ctx.options.PreserveNewLines {
+		if bs.Current().reflow {
 			blk = strings.ReplaceAll(blk, "\n", " ")
+			blk = strings.ReplaceAll(blk, hardLineBreak, "\n")
 		}
 		flow := lipgloss.Wrap(blk, int(bs.Width(ctx)), "")
 
@@ -53,11 +59,22 @@ func (e *ParagraphElement) Finish(w io.Writer, ctx RenderContext) error {
 		}
 		_, _ = io.WriteString(mw, "\n")
 	}
+	if err := mw.Close(); err != nil {
+		return fmt.Errorf("glamour: error closing margin writer: %w", err)
+	}
 
 	_, _ = renderText(w, bs.Current().Style.StylePrimitive, rules.Suffix)
 	_, _ = renderText(w, bs.Parent().Style.StylePrimitive, rules.BlockSuffix)
 
 	bs.Current().Block.Reset()
 	bs.Pop()
+
+	// Flush pending image sequences into the parent block so they are
+	// rendered in order with the surrounding text.
+	if bs.Len() > 0 {
+		if err := ctx.flushPendingImages(bs.Current().Block); err != nil {
+			return err
+		}
+	}
 	return nil
 }

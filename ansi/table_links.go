@@ -3,7 +3,6 @@ package ansi
 import (
 	"bytes"
 	"fmt"
-	"html"
 	"io"
 	"net/url"
 	"slices"
@@ -15,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/exp/slice"
 	"github.com/yuin/goldmark/ast"
 	astext "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/util"
 )
 
 type tableLink struct {
@@ -32,6 +32,22 @@ const (
 	linkTypeImage
 	linkTypeRegular
 )
+
+// newTableAutoLink returns the footer link for an autolinked URL.
+func newTableAutoLink(href string) tableLink {
+	content := linkDomain(href)
+	if shortned, ok := autolink.Detect(href); ok {
+		content = shortned
+	} else if content == "" {
+		// Addresses such as mailto: have no domain to show.
+		content = strings.TrimPrefix(href, "mailto:")
+	}
+	return tableLink{
+		href:     href,
+		content:  content,
+		linkType: linkTypeAuto,
+	}
+}
 
 func (e *TableElement) printTableLinks(ctx RenderContext) {
 	if !e.shouldPrintTableLinks(ctx) {
@@ -55,7 +71,7 @@ func (e *TableElement) printTableLinks(ctx RenderContext) {
 		}
 
 		var b bytes.Buffer
-		el := &BaseElement{Token: token, Style: style}
+		el := &literalElement{Token: token, Style: style}
 		_ = el.Render(io.MultiWriter(w, &b), ctx)
 		return b.String()
 	}
@@ -132,15 +148,11 @@ func (e *TableElement) collectLinksAndImages(ctx RenderContext) error {
 		switch n := node.(type) {
 		case *ast.AutoLink:
 			uri := string(n.URL(e.source))
-			autoLink := tableLink{
-				href:     uri,
-				content:  linkDomain(uri),
-				linkType: linkTypeAuto,
+			// The same prefix the cell gets, so that the two match.
+			if n.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(uri), "mailto:") {
+				uri = "mailto:" + uri
 			}
-			if shortned, ok := autolink.Detect(uri); ok {
-				autoLink.content = shortned
-			}
-			links = append(links, autoLink)
+			links = append(links, newTableAutoLink(uri))
 		case *ast.Image:
 			content, err := nodeContent(node, e.source)
 			if err != nil {
@@ -200,10 +212,26 @@ func nodeContent(node ast.Node, source []byte) ([]byte, error) {
 	var traverse func(node ast.Node) error
 	traverse = func(node ast.Node) error {
 		for n := node.FirstChild(); n != nil; n = n.NextSibling() {
+			if isLineBreakTag(n, source) {
+				// The text is shown on one line below the table as well.
+				builder.WriteByte(' ')
+				continue
+			}
 			switch nn := n.(type) {
 			case *ast.Text:
-				if _, err := builder.WriteString(html.UnescapeString(string(nn.Segment.Value(source)))); err != nil {
+				text := nn.Segment.Value(source)
+				if node.Kind() != ast.KindCodeSpan {
+					text = []byte(unescapeEntities(string(util.UnescapePunctuations(text))))
+				}
+				if _, err := builder.Write(text); err != nil {
 					return fmt.Errorf("glamour: error writing text node: %w", err)
+				}
+				if nn.SoftLineBreak() || nn.HardLineBreak() {
+					builder.WriteByte(' ')
+				}
+			case *ast.AutoLink:
+				if _, err := builder.Write(nn.Label(source)); err != nil {
+					return fmt.Errorf("glamour: error writing autolink node: %w", err)
 				}
 			default:
 				if err := traverse(nn); err != nil {

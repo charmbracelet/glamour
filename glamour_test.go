@@ -91,6 +91,50 @@ func TestWithEmoji(t *testing.T) {
 	}
 }
 
+func TestModuleVersionsAreNotEmailLinks(t *testing.T) {
+	r, err := NewTermRenderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, input := range []string{
+		"golang.org/x/net@v0.0.0-20210326060303-6b1517762897",
+		"apk-mitm@1.1.0",
+		"u@foo.com-",
+		"u@..com",
+		"u@foo",
+	} {
+		output, err := r.Render(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(output, "mailto:") {
+			t.Errorf("%q was rendered as an email link: %q", input, output)
+		}
+	}
+
+	output, err := r.Render("user@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output, "mailto:user@example.com") {
+		t.Errorf("ordinary email was not rendered as an email link: %q", output)
+	}
+}
+
+func BenchmarkLongLine(b *testing.B) {
+	r, err := NewTermRenderer()
+	if err != nil {
+		b.Fatal(err)
+	}
+	line := strings.Repeat("word ", 8000)
+	for b.Loop() {
+		if _, err := r.Render(line); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func TestWithPreservedNewLines(t *testing.T) {
 	r, err := NewTermRenderer(
 		WithPreservedNewLines(),
@@ -110,6 +154,47 @@ func TestWithPreservedNewLines(t *testing.T) {
 	}
 
 	golden.RequireEqual(t, []byte(b))
+}
+
+func TestListItemSoftLineBreaks(t *testing.T) {
+	const in = "1. alpha beta gamma\n   delta epsilon zeta\n2. second item here with\n   a continuation line\n\n" +
+		"- bullet item alpha beta\n  gamma delta epsilon\n"
+
+	render := func(opts ...TermRendererOption) string {
+		t.Helper()
+		opts = append([]TermRendererOption{WithStandardStyle(styles.NoTTYStyle), WithWordWrap(100)}, opts...)
+		r, err := NewTermRenderer(opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := r.Render(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(out, "\n")
+		for i, l := range lines {
+			lines[i] = strings.TrimSpace(l)
+		}
+		return strings.Join(lines, "\n")
+	}
+
+	out := render()
+	for _, want := range []string{
+		"1. alpha beta gamma delta epsilon zeta",
+		"2. second item here with a continuation line",
+		"• bullet item alpha beta gamma delta epsilon",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("soft line break not reflowed, missing %q in:\n%s", want, out)
+		}
+	}
+
+	out = render(WithPreservedNewLines())
+	for _, want := range []string{"1. alpha beta gamma\n", "• bullet item alpha beta\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("newline not preserved, missing %q in:\n%s", want, out)
+		}
+	}
 }
 
 func TestStyles(t *testing.T) {
@@ -247,6 +332,49 @@ func TestTableAscii(t *testing.T) {
 	nonAsciiChars := nonAsciiRegexp.FindAllString(result, -1)
 	if len(nonAsciiChars) > 0 {
 		t.Errorf("Non-ASCII characters found in output: %v", nonAsciiChars)
+	}
+}
+
+func TestTableCellCodeSpanBackslashes(t *testing.T) {
+	// A code span keeps its backslashes, inside a table cell as well as
+	// outside of one.
+	markdown := "| Name | Code |\n" +
+		"| ---- | ---- |\n" +
+		"| two  | `\\\\` |\n" +
+		"| four | `\\\\\\\\` |\n"
+
+	renderer, err := NewTermRenderer(
+		WithStyles(styles.NoTTYStyleConfig),
+		WithWordWrap(80),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := renderer.Render(markdown)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]string{
+		"two":  `\\`,
+		"four": `\\\\`,
+	}
+	for _, line := range strings.Split(result, "\n") {
+		name, code, ok := strings.Cut(line, "|")
+		if !ok {
+			continue
+		}
+		name = strings.TrimSpace(name)
+		if w, ok := want[name]; ok {
+			if got := strings.TrimSpace(code); got != w {
+				t.Errorf("row %q: expected code cell %q, got %q", name, w, got)
+			}
+			delete(want, name)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("rows %v not found in output:\n%s", want, result)
 	}
 }
 
@@ -469,4 +597,30 @@ func TestWithChromaFormatterCustom(t *testing.T) {
 	}
 
 	golden.RequireEqual(t, []byte(b))
+}
+
+func TestTableEmailAutoLinks(t *testing.T) {
+	r, err := NewTermRenderer(WithStandardStyle(styles.AsciiStyle), WithWordWrap(60))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, link := range map[string]string{
+		"bare":   "jane@example.com",
+		"angled": "<jane@example.com>",
+		"mailto": "<mailto:jane@example.com>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := r.Render("| Contact |\n|---|\n| " + link + " |\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = xansi.Strip(out)
+			for _, want := range []string{" jane@example.com[1]", "[1]: jane@example.com mailto:jane@example.com"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("missing %q in:\n%s", want, out)
+				}
+			}
+		})
+	}
 }
