@@ -49,7 +49,7 @@ func TestHTMLBlocksAreOnTheirOwnLines(t *testing.T) {
 		"- a\n\n  - n\n\n  <p>x</p>\n\n  <p>y</p>\n\n  z":  "• a\n  • n\n  x\n  y\n  z",
 		"- a\n\n  <div>\n  x\n  y\n  </div>\n\n  b":        "• a\n  x\n  y\n  b",
 		"- <div>\n  x\n  y\n  </div>":                      "• x\n  y",
-		"10. a\n\n    ```\n    c\n    ```\n\n    <p>x</p>": "10. a\n  c\n    x",
+		"10. a\n\n    ```\n    c\n    ```\n\n    <p>x</p>": "10. a\n    c\n    x",
 		"- <!-- c -->\n\n  <div>a</div>":                   "• a",
 		"- <div>a</div>\n- b":                              "• a\n• b",
 	} {

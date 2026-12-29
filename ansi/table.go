@@ -50,7 +50,7 @@ func (e *TableElement) Render(w io.Writer, ctx RenderContext) error {
 		margin = *rules.Margin
 	}
 
-	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, int(indentation+margin), bs.Len()))
+	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, int(indentation+margin), bs.depth()))
 	defer iw.Close() //nolint:errcheck
 
 	style := bs.With(rules.StylePrimitive)
