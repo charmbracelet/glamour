@@ -8,6 +8,9 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
+// wrapBreakpoints are the characters after which a line can be wrapped.
+const wrapBreakpoints = " ,.;-+|"
+
 // BlockElement provides a render buffer for children of a block element.
 // After all children have been rendered into it, it applies indentation and
 // margins around them and writes everything to the parent rendering buffer.
@@ -16,6 +19,9 @@ type BlockElement struct {
 	Style   StyleBlock
 	Margin  bool
 	Newline bool
+
+	// reflow is set when newlines in the block are replaced with spaces.
+	reflow bool
 }
 
 // Render renders a BlockElement.
@@ -36,7 +42,7 @@ func (e *BlockElement) Finish(w io.Writer, ctx RenderContext) error {
 		s := lipgloss.Wrap(
 			bs.Current().Block.String(),
 			int(bs.Width(ctx)),
-			" ,.;-+|",
+			wrapBreakpoints,
 		)
 
 		mw := NewMarginWriter(ctx, w, bs.Current().Style)
