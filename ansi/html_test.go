@@ -35,3 +35,42 @@ func TestHTMLImagesAreShownAsLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestHTMLBlocksAreOnTheirOwnLines(t *testing.T) {
+	for in, want := range map[string]string{
+		"<div>\na\n</div>\n\n<div>\nb\n</div>":             "a\nb",
+		"<div>a</div>\n\n<!-- c -->\n\n<div>b</div>":       "a\nb",
+		"<!-- c -->\n\n<div>a</div>":                       "a",
+		"a\n\n<div>b</div>\n\nc":                           "a\nb\nc",
+		"> <div>a</div>\n>\n> <div>b</div>":                "│ a\n│ b",
+		"- a\n  <pre>b</pre>\n  c":                         "• a\n  b\n  c",
+		"- a\n\n  <div>b</div>\n\n  <div>c</div>\n\n  d":   "• a\n  b\n  c\n  d",
+		"- a\n  <!-- c -->\n  b":                           "• a\n  b",
+		"- a\n\n  - n\n\n  <p>x</p>\n\n  <p>y</p>\n\n  z":  "• a\n  • n\n  x\n  y\n  z",
+		"- a\n\n  <div>\n  x\n  y\n  </div>\n\n  b":        "• a\n  x\n  y\n  b",
+		"- <div>\n  x\n  y\n  </div>":                      "• x\n  y",
+		"10. a\n\n    ```\n    c\n    ```\n\n    <p>x</p>": "10. a\n  c\n    x",
+		"- <!-- c -->\n\n  <div>a</div>":                   "• a",
+		"- <div>a</div>\n- b":                              "• a\n• b",
+	} {
+		out, _ := renderImage(t, Options{WordWrap: 60}, in)
+		var lines []string
+		for _, line := range strings.Split(xansi.Strip(out), "\n") {
+			// The document has a margin of two.
+			if line = strings.TrimPrefix(strings.TrimRight(line, " "), "  "); line != "" {
+				lines = append(lines, line)
+			}
+		}
+		if got := strings.Join(lines, "\n"); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestHTMLBlocksWithoutOutputAddNoLines(t *testing.T) {
+	want, _ := renderImage(t, Options{WordWrap: 60}, "<div>a</div>\n\n<div>b</div>")
+	got, _ := renderImage(t, Options{WordWrap: 60}, "<div>a</div>\n\n<!-- c -->\n\n<div></div>\n\n<div>b</div>\n\n<!-- d -->")
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
