@@ -9,6 +9,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/yuin/goldmark/util"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )
@@ -33,7 +34,9 @@ func formatToken(format string, token string) (string, error) {
 	}
 
 	err = tmpl.Execute(&b, v)
-	return b.String(), err
+	// A template can cut a character in half, and some terminals take the rest
+	// for the start of a command.
+	return strings.ToValidUTF8(b.String(), "\uFFFD"), err
 }
 
 func renderText(w io.Writer, rules StylePrimitive, s string) (int, error) { //nolint:unparam
@@ -48,10 +51,7 @@ func renderText(w io.Writer, rules StylePrimitive, s string) (int, error) { //no
 	return n, nil
 }
 
-// styleText applies rules to s and returns the styled string. Split out
-// of renderText so callers that write the same styled text repeatedly
-// (padding and indent runs, which emit one cell at a time) can build it
-// once instead of rederiving the style on every cell.
+// styleText returns s with rules applied.
 func styleText(rules StylePrimitive, s string) string {
 	if len(s) == 0 {
 		return ""
@@ -100,22 +100,30 @@ func styleText(rules StylePrimitive, s string) string {
 
 // StyleOverrideRender renders a BaseElement with an overridden style.
 func (e *BaseElement) StyleOverrideRender(w io.Writer, ctx RenderContext, style StylePrimitive) error {
+	return e.styleOverrideRender(w, ctx, style, false)
+}
+
+func (e *BaseElement) styleOverrideRender(w io.Writer, ctx RenderContext, style StylePrimitive, literal bool) error {
 	bs := ctx.blockStack
 	st1 := cascadeStylePrimitives(bs.Current().Style.StylePrimitive, style)
 	st2 := cascadeStylePrimitives(bs.With(e.Style), style)
 
-	return e.doRender(w, st1, st2)
+	return e.doRender(w, st1, st2, literal)
 }
 
 // Render renders a BaseElement.
 func (e *BaseElement) Render(w io.Writer, ctx RenderContext) error {
+	return e.render(w, ctx, false)
+}
+
+func (e *BaseElement) render(w io.Writer, ctx RenderContext, literal bool) error {
 	bs := ctx.blockStack
 	st1 := bs.Current().Style.StylePrimitive
 	st2 := bs.With(e.Style)
-	return e.doRender(w, st1, st2)
+	return e.doRender(w, st1, st2, literal)
 }
 
-func (e *BaseElement) doRender(w io.Writer, st1, st2 StylePrimitive) error {
+func (e *BaseElement) doRender(w io.Writer, st1, st2 StylePrimitive, literal bool) error {
 	_, _ = renderText(w, st1, e.Prefix)
 	defer func() {
 		_, _ = renderText(w, st1, e.Suffix)
@@ -141,28 +149,9 @@ func (e *BaseElement) doRender(w io.Writer, st1, st2 StylePrimitive) error {
 			return err
 		}
 	}
-	_, _ = renderText(w, st2, escapeReplacer.Replace(s))
+	if !literal {
+		s = string(util.UnescapePunctuations([]byte(s)))
+	}
+	_, _ = renderText(w, st2, s)
 	return nil
 }
-
-// https://www.markdownguide.org/basic-syntax/#characters-you-can-escape
-var escapeReplacer = strings.NewReplacer(
-	"\\\\", "\\",
-	"\\`", "`",
-	"\\*", "*",
-	"\\_", "_",
-	"\\{", "{",
-	"\\}", "}",
-	"\\[", "[",
-	"\\]", "]",
-	"\\<", "<",
-	"\\>", ">",
-	"\\(", "(",
-	"\\)", ")",
-	"\\#", "#",
-	"\\+", "+",
-	"\\-", "-",
-	"\\.", ".",
-	"\\!", "!",
-	"\\|", "|",
-)

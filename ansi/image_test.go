@@ -787,31 +787,11 @@ func TestPerRendererImageCaches(t *testing.T) {
 
 	// Every renderer gets its own caches, so switching documents releases
 	// the cached images along with the old renderer.
-	if r1.context.options.caches == r2.context.options.caches {
+	if r1.context.options.ImageCache == r2.context.options.ImageCache {
 		t.Error("expected renderers to have separate image caches")
 	}
 	if out1 != out2 {
 		t.Errorf("expected identical output, got %q and %q", out1, out2)
-	}
-
-	// A nil cache must be safe to use, so hand-made render contexts don't
-	// crash: all methods simply skip the cache.
-	var caches *imageCaches
-	caches.setImage("x", nil)
-	if img, ok := caches.image("x"); ok {
-		t.Errorf("expected no cached image, got %v", img)
-	}
-	caches.setConfig("x", imageConfig{})
-	if _, ok := caches.config("x"); ok {
-		t.Error("expected no cached config")
-	}
-	caches.setRemoteData("x", nil)
-	if _, ok := caches.remoteData("x"); ok {
-		t.Error("expected no cached data")
-	}
-	caches.setSequence(sequenceCacheKey{}, graphicsSequences{})
-	if _, ok := caches.sequence(sequenceCacheKey{}); ok {
-		t.Error("expected no cached sequence")
 	}
 }
 

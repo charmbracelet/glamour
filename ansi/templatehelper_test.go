@@ -40,6 +40,13 @@ func TestTemplateHelperBounds(t *testing.T) {
 		{"Right", []interface{}{"glamour", 0}, ""},
 		{"Right", []interface{}{"glamour", -1}, ""},
 
+		{"Left", []interface{}{"aě2J", 2}, "a"},
+		{"Mid", []interface{}{"aě2J", 2}, "2J"},
+		{"Mid", []interface{}{"aě2J", 1, 2}, ""},
+		{"Mid", []interface{}{"aě2J", 1, 4}, "ě2"},
+		{"Right", []interface{}{"ě2J", 3}, "2J"},
+		{"Right", []interface{}{"ě2J", 4}, "ě2J"},
+
 		{"Last", []interface{}{[]string{"a", "b", "c"}}, "c"},
 		{"Last", []interface{}{[]string{"a"}}, "a"},
 		{"Last", []interface{}{[]string{}}, ""},
