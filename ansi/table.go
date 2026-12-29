@@ -187,7 +187,8 @@ func (e *TableCellElement) Render(_ io.Writer, ctx RenderContext) error {
 			if err := child.Render(&bb, ctx); err != nil {
 				return fmt.Errorf("glamour: error rendering: %w", err)
 			}
-			el := &BaseElement{
+			// It is rendered already, so its backslashes are not escapes.
+			el := &literalElement{
 				Token: bb.String(),
 				Style: style,
 			}
