@@ -50,8 +50,9 @@ func (e *EmphasisElement) doRender(w io.Writer, ctx RenderContext, style StylePr
 	if err := e.renderChildren(&content, ctx, childStyle); err != nil || content.Len() == 0 {
 		return err
 	}
-	base := ctx.blockStack.Current().Style.StylePrimitive
-	effective := ctx.blockStack.With(style)
+	// The styles that BaseElement gives the delimiters of plain text.
+	base := cascadeStylePrimitives(ctx.blockStack.Current().Style.StylePrimitive, style)
+	effective := cascadeStylePrimitives(ctx.blockStack.With(ctx.options.Styles.Text), style)
 	_, err := fmt.Fprint(w, styleText(base, style.BlockPrefix), styleText(effective, style.Prefix),
 		content.String(), styleText(effective, style.Suffix), styleText(base, style.BlockSuffix))
 	if err != nil {
