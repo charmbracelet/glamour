@@ -18,6 +18,7 @@ func TestURLsThatCannotBeParsedAreShown(t *testing.T) {
 		"in brackets":    {"<https://e.com/%zz>", "https://e.com/%zz"},
 		"link":           {"[a](<https://e.com/%zz>) b", "a https://e.com/%zz b"},
 		"anchor":         {"[a](#b) c", "a c"},
+		"escaped anchor": {"[a](#b%20c) d", "a d"},
 		"invalid anchor": {"[a](<#%zz>) c", "a c"},
 		"heading":        {"# [a](<https://e.com/%zz>)", "a https://e.com/%zz"},
 	} {
