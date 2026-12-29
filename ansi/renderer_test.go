@@ -205,10 +205,14 @@ func TestBackslashEscapes(t *testing.T) {
 	const table = "| h |\n|---|\n| %s |"
 	for in, want := range map[string]string{
 		`\!\"\#\$\%\&\'\(\)\*\+\,\-\.\/\:\;\<\=\>\?\@\[\\\]\^\_\{\|\}\~`: "!\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~",
-		`\a \\~ \\\~`:               `\a \~ \~`,
-		"`\\~`":                     `\~`,
-		"[`\\~` \\~](http://e.com)": `\~ ~ http://e.com`,
-		fmt.Sprintf(table, "[`\\~` \\~](http://e.com)"): `h \~ ~[1] [1]: \~ ~ http://e.com`,
+		`\a \\~ \\\~`:                                     `\a \~ \~`,
+		"`\\~`":                                           `\~`,
+		"[`\\~` \\~](http://e.com)":                       `\~ ~ http://e.com`,
+		"![`\\~` a\\_b](http://e.com/a.png)":              `Image: \~ a_b → http://e.com/a.png`,
+		"![a\nb](http://e.com/a.png)":                     "Image: a b → http://e.com/a.png",
+		"![a <http://x.y> b](http://e.com/a.png)":         `Image: a http://x.y b → http://e.com/a.png`,
+		fmt.Sprintf(table, `![a\_b](http://e.com/a.png)`): `h Image: a_b[1] [1]: Image: a_b → http://e.com/a.png`,
+		fmt.Sprintf(table, "[`\\~` \\~](http://e.com)"):   `h \~ ~[1] [1]: \~ ~ http://e.com`,
 	} {
 		out, _ := renderImage(t, Options{WordWrap: 80}, in)
 		text := strings.NewReplacer("─", " ", "\u00a0", " ").Replace(xansi.Strip(out))

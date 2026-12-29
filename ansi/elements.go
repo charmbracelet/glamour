@@ -300,7 +300,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			text := linkWithSuffix(tl, ctx.table.tableLinks)
 
 			renderer = &LinkElement{
-				Children: []ElementRenderer{&BaseElement{Token: text}},
+				Children: []ElementRenderer{&literalElement{Token: text}},
 				URL:      u,
 				SkipHref: true,
 			}
@@ -318,7 +318,11 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	// Images
 	case ast.KindImage:
 		n := node.(*ast.Image)
-		text := string(n.Text(source)) //nolint: staticcheck
+		content, err := nodeContent(node, source)
+		if err != nil {
+			content = n.Text(source) //nolint: staticcheck
+		}
+		text := string(content)
 		isFooterLinks := !ctx.options.InlineTableLinks && isInsideTable(node)
 
 		if isFooterLinks {

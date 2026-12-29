@@ -208,6 +208,13 @@ func nodeContent(node ast.Node, source []byte) ([]byte, error) {
 				if _, err := builder.Write(text); err != nil {
 					return fmt.Errorf("glamour: error writing text node: %w", err)
 				}
+				if nn.SoftLineBreak() || nn.HardLineBreak() {
+					builder.WriteByte(' ')
+				}
+			case *ast.AutoLink:
+				if _, err := builder.Write(nn.Label(source)); err != nil {
+					return fmt.Errorf("glamour: error writing autolink node: %w", err)
+				}
 			default:
 				if err := traverse(nn); err != nil {
 					return err
