@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/exp/slice"
 	"github.com/yuin/goldmark/ast"
 	astext "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/util"
 )
 
 type tableLink struct {
@@ -54,7 +55,7 @@ func (e *TableElement) printTableLinks(ctx RenderContext) {
 		}
 
 		var b bytes.Buffer
-		el := &BaseElement{Token: token, Style: style}
+		el := &literalElement{Token: token, Style: style}
 		_ = el.Render(io.MultiWriter(w, &b), ctx)
 		return b.String()
 	}
@@ -200,8 +201,19 @@ func nodeContent(node ast.Node, source []byte) ([]byte, error) {
 		for n := node.FirstChild(); n != nil; n = n.NextSibling() {
 			switch nn := n.(type) {
 			case *ast.Text:
-				if _, err := builder.WriteString(unescapeEntities(string(nn.Segment.Value(source)))); err != nil {
+				text := nn.Segment.Value(source)
+				if node.Kind() != ast.KindCodeSpan {
+					text = []byte(unescapeEntities(string(util.UnescapePunctuations(text))))
+				}
+				if _, err := builder.Write(text); err != nil {
 					return fmt.Errorf("glamour: error writing text node: %w", err)
+				}
+				if nn.SoftLineBreak() || nn.HardLineBreak() {
+					builder.WriteByte(' ')
+				}
+			case *ast.AutoLink:
+				if _, err := builder.Write(nn.Label(source)); err != nil {
+					return fmt.Errorf("glamour: error writing autolink node: %w", err)
 				}
 			default:
 				if err := traverse(nn); err != nil {

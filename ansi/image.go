@@ -138,7 +138,7 @@ func (e *ImageElement) Render(w io.Writer, ctx RenderContext) error {
 
 	if len(e.Text) > 0 {
 		token := hyperlink + e.Text + resetHyperlink
-		el := &BaseElement{
+		el := &literalElement{
 			Token: token,
 			Style: style,
 		}

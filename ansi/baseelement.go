@@ -9,6 +9,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/yuin/goldmark/util"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )
@@ -149,30 +150,8 @@ func (e *BaseElement) doRender(w io.Writer, st1, st2 StylePrimitive, literal boo
 		}
 	}
 	if !literal {
-		s = escapeReplacer.Replace(s)
+		s = string(util.UnescapePunctuations([]byte(s)))
 	}
 	_, _ = renderText(w, st2, s)
 	return nil
 }
-
-// https://www.markdownguide.org/basic-syntax/#characters-you-can-escape
-var escapeReplacer = strings.NewReplacer(
-	"\\\\", "\\",
-	"\\`", "`",
-	"\\*", "*",
-	"\\_", "_",
-	"\\{", "{",
-	"\\}", "}",
-	"\\[", "[",
-	"\\]", "]",
-	"\\<", "<",
-	"\\>", ">",
-	"\\(", "(",
-	"\\)", ")",
-	"\\#", "#",
-	"\\+", "+",
-	"\\-", "-",
-	"\\.", ".",
-	"\\!", "!",
-	"\\|", "|",
-)
