@@ -12,6 +12,7 @@ import (
 
 	"charm.land/glamour/v2/ansi"
 	"charm.land/glamour/v2/styles"
+	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 )
 
@@ -525,4 +526,30 @@ func TestWithChromaFormatterCustom(t *testing.T) {
 	}
 
 	golden.RequireEqual(t, []byte(b))
+}
+
+func TestTableEmailAutoLinks(t *testing.T) {
+	r, err := NewTermRenderer(WithStandardStyle(styles.AsciiStyle), WithWordWrap(60))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, link := range map[string]string{
+		"bare":   "jane@example.com",
+		"angled": "<jane@example.com>",
+		"mailto": "<mailto:jane@example.com>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := r.Render("| Contact |\n|---|\n| " + link + " |\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = xansi.Strip(out)
+			for _, want := range []string{" jane@example.com[1]", "[1]: jane@example.com mailto:jane@example.com"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("missing %q in:\n%s", want, out)
+				}
+			}
+		})
+	}
 }
