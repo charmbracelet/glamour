@@ -123,7 +123,7 @@ Style:
 
 Output:
 
-![Heading Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/heading.png)
+![Heading Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/heading.png)
 
 ---
 
@@ -145,7 +145,7 @@ Style:
 
 Output:
 
-![Block Quote Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/block_quote.png)
+![Block Quote Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/block_quote.png)
 
 ---
 
@@ -194,13 +194,23 @@ Style:
 
 Output:
 
-![Code Block Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/code_block.png)
+![Code Block Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/code_block.png)
 
 ---
 
 ### table
 
 The `table` element represents a table of data.
+
+#### Attributes
+
+| Attribute        | Value  | Description                           |
+| ---------------- | ------ | ------------------------------------- |
+| row_separator    | string | Drawn between the header and the rows |
+| column_separator | string | Drawn between the columns             |
+| center_separator | string | Drawn where the two cross             |
+
+Each separator that isn't set uses the normal border.
 
 #### Example
 
@@ -223,7 +233,7 @@ Style:
 
 Output:
 
-![Table Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/table.png)
+![Table Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/table.png)
 
 ## Inline Elements
 
@@ -289,7 +299,7 @@ Style:
 
 Output:
 
-![List Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/list.png)
+![List Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/list.png)
 
 ---
 
@@ -316,7 +326,7 @@ Style:
 
 Output:
 
-![Enumeration Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/enumeration.png)
+![Enumeration Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/enumeration.png)
 
 ---
 
@@ -349,7 +359,7 @@ Style:
 
 Output:
 
-![Task Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/task.png)
+![Task Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/task.png)
 
 ---
 
@@ -378,7 +388,7 @@ Style:
 
 Output:
 
-![Link Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/link.png)
+![Link Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/link.png)
 
 ---
 
@@ -423,7 +433,7 @@ Style:
 
 Output:
 
-![Image Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/image.png)
+![Image Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/image.png)
 
 ---
 
@@ -459,7 +469,7 @@ Style:
 
 Output:
 
-![Code Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/code.png)
+![Code Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/code.png)
 
 ---
 
@@ -485,7 +495,7 @@ Style:
 
 Output:
 
-![Emph Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/emph.png)
+![Emph Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/emph.png)
 
 ---
 
@@ -511,13 +521,18 @@ Style:
 
 Output:
 
-![Strong Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/strong.png)
+![Strong Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/strong.png)
 
 ---
 
 ### strikethrough
 
 The `strikethrough` element represents strikethrough text.
+
+Nested inline elements retain their rendering, including link destinations and
+code styling. When the effective style has a nonempty `format` template or an
+enabled `upper`, `lower`, or `title` setting, the content is flattened to plain
+text before transforming it, preserving custom text-transform behavior.
 
 #### Example
 
@@ -537,7 +552,7 @@ Style:
 
 Output:
 
-![Strikethrough Example](https://github.com/charmbracelet/glamour/raw/master/styles/examples/strikethrough.png)
+![Strikethrough Example](https://github.com/charmbracelet/glamour/raw/main/styles/examples/strikethrough.png)
 
 ---
 
