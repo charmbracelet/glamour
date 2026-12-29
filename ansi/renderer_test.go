@@ -221,3 +221,21 @@ func TestBackslashEscapes(t *testing.T) {
 		}
 	}
 }
+
+func TestRendererTypographerStringNodes(t *testing.T) {
+	md := goldmark.New(goldmark.WithExtensions(extension.Typographer))
+	ar := NewRenderer(Options{WordWrap: 80})
+	md.SetRenderer(renderer.NewRenderer(
+		renderer.WithNodeRenderers(util.Prioritized(ar, 1000))))
+
+	var buf bytes.Buffer
+	if err := md.Convert([]byte(`Before -- after ... "quote"`), &buf); err != nil {
+		t.Fatal(err)
+	}
+
+	got := strings.TrimSpace(buf.String())
+	const want = "Before – after … “quote”"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
