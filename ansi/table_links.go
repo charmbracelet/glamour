@@ -12,6 +12,7 @@ import (
 	"charm.land/glamour/v2/internal/autolink"
 	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/slice"
+	east "github.com/yuin/goldmark-emoji/ast"
 	"github.com/yuin/goldmark/ast"
 	astext "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/util"
@@ -232,6 +233,8 @@ func nodeContent(node ast.Node, source []byte) ([]byte, error) {
 				if _, err := builder.Write(nn.Label(source)); err != nil {
 					return fmt.Errorf("glamour: error writing autolink node: %w", err)
 				}
+			case *east.Emoji:
+				builder.WriteString(string(nn.Value.Unicode))
 			default:
 				if err := traverse(nn); err != nil {
 					return err
