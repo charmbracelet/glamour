@@ -52,9 +52,9 @@ func (e *itemParagraphElement) Render(w io.Writer, ctx RenderContext) error {
 	return nil
 }
 
-// startsItem reports whether node is the first in its list item, other than
-// link reference definitions, which are not shown.
-func startsItem(node ast.Node) bool {
+// isFirst reports whether node is the first shown child of its parent. Link
+// reference definitions are not shown.
+func isFirst(node ast.Node) bool {
 	for n := node.PreviousSibling(); n != nil; n = n.PreviousSibling() {
 		if n.Kind() != ast.KindLinkReferenceDefinition {
 			return false

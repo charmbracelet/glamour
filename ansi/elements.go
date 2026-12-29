@@ -80,7 +80,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		n := node.(*ast.Heading)
 		he := &HeadingElement{
 			Level: n.Level,
-			First: node.PreviousSibling() == nil,
+			First: isFirst(node),
 		}
 		return Element{
 			Exiting:  "",
@@ -93,7 +93,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		if node.Parent() != nil {
 			kind := node.Parent().Kind()
 			if kind == ast.KindListItem {
-				if startsItem(node) {
+				if isFirst(node) {
 					return Element{}
 				}
 				return Element{
@@ -107,7 +107,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		}
 		return Element{
 			Renderer: &ParagraphElement{
-				First: node.PreviousSibling() == nil,
+				First: isFirst(node),
 			},
 			Finisher: &ParagraphElement{},
 		}

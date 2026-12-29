@@ -119,6 +119,26 @@ func TestHeadingMargins(t *testing.T) {
 	}
 }
 
+func TestReferenceDefinitionsDoNotAddLeadingBreak(t *testing.T) {
+	r, err := NewTermRenderer(WithStandardStyle(styles.DarkStyle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []string{"# Hello", "Hello"} {
+		want, err := r.Render(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.Render("[unused]: https://example.com\n\n" + in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%q after a definition = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestWithEmoji(t *testing.T) {
 	r, err := NewTermRenderer(
 		WithEmoji(),
