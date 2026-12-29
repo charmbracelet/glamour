@@ -199,6 +199,11 @@ func nodeContent(node ast.Node, source []byte) ([]byte, error) {
 	var traverse func(node ast.Node) error
 	traverse = func(node ast.Node) error {
 		for n := node.FirstChild(); n != nil; n = n.NextSibling() {
+			if isLineBreakTag(n, source) {
+				// The text is shown on one line below the table as well.
+				builder.WriteByte(' ')
+				continue
+			}
 			switch nn := n.(type) {
 			case *ast.Text:
 				text := nn.Segment.Value(source)
