@@ -111,8 +111,9 @@ func makeHyperlink(link string) (string, string, bool) {
 	// Make OSC 8 hyperlink token.
 	var hyperlink, resetHyperlink string
 
-	u, err := url.Parse(link)
-	validURL := err == nil && "#"+u.Fragment != link // if the URL only consists of an anchor, ignore it
+	_, err := url.Parse(link)
+	// Check the original prefix because url.Parse decodes the fragment.
+	validURL := err == nil && !strings.HasPrefix(link, "#")
 	if validURL {
 		h := fnv.New32a()
 		if _, err := io.WriteString(h, link); err != nil {
