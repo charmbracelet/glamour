@@ -10,15 +10,18 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"strings"
 
 	"github.com/yuin/goldmark"
 	emoji "github.com/yuin/goldmark-emoji"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer"
+	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
 	"charm.land/glamour/v2/ansi"
+	"charm.land/glamour/v2/internal/controls"
 	styles "charm.land/glamour/v2/styles"
 )
 
@@ -37,6 +40,9 @@ type TermRendererOption func(*TermRenderer) error
 
 // TermRenderer can be used to render markdown content, posing a depth of
 // customization and styles to fit your needs.
+//
+// Render and RenderBytes are safe for concurrent use. Write, Close and Read
+// share one document, so only one goroutine at a time can use them.
 type TermRenderer struct {
 	md          goldmark.Markdown
 	ansiOptions ansi.Options
@@ -86,7 +92,11 @@ func NewTermRenderer(options ...TermRendererOption) (*TermRenderer, error) {
 			),
 			goldmark.WithParserOptions(
 				parser.WithAutoHeadingID(),
-				parser.WithASTTransformers(util.Prioritized(scpAddresses{}, highPriority)),
+				parser.WithASTTransformers(
+					util.Prioritized(scpAddresses{}, highPriority),
+					// It joins text that scpAddresses has to see first.
+					util.Prioritized(splitCommands{}, highPriority+1),
+				),
 			),
 		),
 		ansiOptions: ansi.Options{
@@ -98,15 +108,7 @@ func NewTermRenderer(options ...TermRendererOption) (*TermRenderer, error) {
 			return nil, err
 		}
 	}
-	ar := ansi.NewRenderer(tr.ansiOptions)
-	tr.ansi = ar
-	tr.md.SetRenderer(
-		renderer.NewRenderer(
-			renderer.WithNodeRenderers(
-				util.Prioritized(ar, highPriority),
-			),
-		),
-	)
+	tr.ansi = ansi.NewRenderer(tr.ansiOptions)
 	return tr, nil
 }
 
@@ -328,6 +330,17 @@ func WithRemoteImageNotLoadedNote(note string) TermRendererOption {
 	}
 }
 
+// WithImageCache shares the given image cache with the renderer. Renderers
+// created for the same document, e.g. to re-render it at a new width when
+// the terminal is resized, can share a cache so the document's images aren't
+// read, fetched, decoded, and encoded all over again.
+func WithImageCache(cache *ansi.ImageCache) TermRendererOption {
+	return func(tr *TermRenderer) error {
+		tr.ansiOptions.ImageCache = cache
+		return nil
+	}
+}
+
 // WithOptions sets multiple TermRenderer options within a single TermRendererOption.
 func WithOptions(options ...TermRendererOption) TermRendererOption {
 	return func(tr *TermRenderer) error {
@@ -362,7 +375,7 @@ func (tr *TermRenderer) Write(b []byte) (int, error) {
 // Close must be called after writing to TermRenderer. You can then retrieve
 // the rendered markdown by calling Read.
 func (tr *TermRenderer) Close() error {
-	err := tr.md.Convert(tr.buf.Bytes(), &tr.renderBuf)
+	err := tr.convert(tr.buf.Bytes(), &tr.renderBuf)
 	if err != nil {
 		return fmt.Errorf("glamour: error converting markdown: %w", err)
 	}
@@ -384,13 +397,33 @@ func (tr *TermRenderer) RenderBytes(in []byte) ([]byte, error) {
 	// size the buffer up front rather than letting it double its way
 	// there and recopy the document at every step.
 	buf.Grow(len(in) * 3)
-	err := tr.md.Convert(in, &buf)
+	err := tr.convert(in, &buf)
 	return buf.Bytes(), err
 }
 
+// convert renders in to w. It makes a renderer for each document, as that holds
+// the state of the render.
+func (tr *TermRenderer) convert(in []byte, w io.Writer) error {
+	source := withoutControls(in)
+	r := renderer.NewRenderer(
+		renderer.WithNodeRenderers(
+			util.Prioritized(tr.ansi, highPriority),
+		),
+	)
+	return r.Render(w, source, tr.md.Parser().Parse(text.NewReader(source))) //nolint:wrapcheck
+}
+
+// withoutControls returns the source without the commands and control
+// characters that the terminal would act on.
+func withoutControls(source []byte) []byte {
+	// A carriage return is a line break in Markdown.
+	s := strings.ReplaceAll(string(source), "\r\n", "\n")
+	return []byte(controls.Remove(strings.ReplaceAll(s, "\r", "\n")))
+}
+
 // GraphicsCommands returns the out-of-band graphics protocol sequences
-// (image transmission and placement commands) collected during the last
-// render. It is only populated when rendering with
+// (image transmission and placement commands) collected during all renders so
+// far. It is only populated when rendering with
 // [WithImageProtocol] and [ansi.ImageProtocolKittyPlaceholders]; callers
 // must write these sequences to the terminal before displaying the rendered
 // document.

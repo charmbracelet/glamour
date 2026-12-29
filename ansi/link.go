@@ -75,7 +75,8 @@ func (e *LinkElement) renderTextPart(w io.Writer, ctx RenderContext, inline bool
 				return fmt.Errorf("glamour: error rendering: %w", err)
 			}
 			token := e.hyperlink + b.String() + e.resetHyperlink
-			el := &BaseElement{
+			// It is rendered already, so its backslashes are not escapes.
+			el := &literalElement{
 				Token: token,
 				Style: style,
 			}

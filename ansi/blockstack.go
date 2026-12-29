@@ -74,8 +74,7 @@ func (s BlockStack) Width(ctx RenderContext) uint {
 		if v.Style.IndentToken != nil {
 			token = ansi.StringWidth(*v.Style.IndentToken)
 		}
-		// The token is repeated for the left margin as well.
-		width -= (indent+margin)*token + margin
+		width -= indent*token + margin*2
 	}
 	return uint(max(0, width))
 }
