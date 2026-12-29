@@ -13,7 +13,27 @@ import (
 	astext "github.com/yuin/goldmark/extension/ast"
 )
 
-var tableLineBreak = regexp.MustCompile(`(?i)^<br\s*/?>$`)
+var lineBreakTag = regexp.MustCompile(`(?i)^<br\s*/?>$`)
+
+// isLineBreakTag reports whether node is a <br> tag.
+func isLineBreakTag(node ast.Node, source []byte) bool {
+	raw, ok := node.(*ast.RawHTML)
+	return ok && lineBreakTag.Match(raw.Segments.Value(source))
+}
+
+// startsLine reports whether only spaces come between node and a <br> tag
+// before it. The parser can split those over several nodes.
+func startsLine(node ast.Node, source []byte) bool {
+	prev := node.PreviousSibling()
+	for prev != nil {
+		text, ok := prev.(*ast.Text)
+		if !ok || strings.Trim(string(text.Segment.Value(source)), " ") != "" {
+			break
+		}
+		prev = prev.PreviousSibling()
+	}
+	return isLineBreakTag(prev, source)
+}
 
 // ElementRenderer is called when entering a markdown node.
 type ElementRenderer interface {
@@ -182,6 +202,9 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	case ast.KindText:
 		n := node.(*ast.Text)
 		s := string(n.Segment.Value(source))
+		if isInsideTable(n) && startsLine(n, source) {
+			s = strings.TrimLeft(s, " ") // It would indent the new line.
+		}
 
 		switch {
 		case n.HardLineBreak():
@@ -448,7 +471,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		}
 	case ast.KindRawHTML:
 		n := node.(*ast.RawHTML)
-		if isInsideTable(n) && tableLineBreak.Match(n.Segments.Value(source)) {
+		if isInsideTable(n) && isLineBreakTag(n, source) {
 			return Element{Renderer: &BaseElement{Token: "\n"}}
 		}
 		if ctx.options.ImageProtocol != ImageProtocolNone {
