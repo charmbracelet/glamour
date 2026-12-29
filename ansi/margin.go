@@ -34,15 +34,18 @@ func NewMarginWriter(ctx RenderContext, w io.Writer, rules StyleBlock) *MarginWr
 	pw.style, pw.depth = rules.StylePrimitive, bs.Len()
 
 	parent := bs.Parent().Style.StylePrimitive
-	n := int(indentation + margin)
+	marginWidth := int(margin)
+	indentWidth := int(indentation)
 	if ctx.options.WordWrap > 0 && bs.Width(ctx) == 0 {
 		// There is no room left. Every enclosing block would wrap this line
 		// again, which takes very long when there are many.
-		n = 0
+		marginWidth = 0
+		indentWidth = 0
 	}
-	indent := styledBlanks(parent, n, bs.Len())
+	indent := styledBlanks(parent, indentWidth+marginWidth, bs.Len())
 	if rules.IndentToken != nil {
-		indent = strings.Repeat(styleText(parent, *rules.IndentToken), n)
+		indent = styledBlanks(parent, marginWidth, bs.Len()) +
+			strings.Repeat(styleText(parent, *rules.IndentToken), indentWidth)
 	}
 	return &MarginWriter{iw: newIndentRunWriter(pw, w, indent)}
 }

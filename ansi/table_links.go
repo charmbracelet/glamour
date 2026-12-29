@@ -12,6 +12,7 @@ import (
 	"charm.land/glamour/v2/internal/autolink"
 	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/slice"
+	east "github.com/yuin/goldmark-emoji/ast"
 	"github.com/yuin/goldmark/ast"
 	astext "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/util"
@@ -77,7 +78,8 @@ func (e *TableElement) printTableLinks(ctx RenderContext) {
 	}
 
 	renderLinkHref := func(link tableLink, linkText string) {
-		hyperlink, resetHyperlink, _ := makeHyperlink(link.href)
+		href := resolveRelativeURL(ctx.options.BaseURL, link.href)
+		hyperlink, resetHyperlink, _ := makeHyperlink(href)
 
 		style := ctx.options.Styles.Link
 		if link.linkType == linkTypeImage {
@@ -85,7 +87,7 @@ func (e *TableElement) printTableLinks(ctx RenderContext) {
 		}
 
 		linkMaxWidth := max(termWidth-xansi.StringWidth(linkText)-1, 0)
-		token := hyperlink + xansi.Truncate(link.href, linkMaxWidth, "…") + resetHyperlink
+		token := hyperlink + xansi.Truncate(href, linkMaxWidth, "…") + resetHyperlink
 
 		el := &BaseElement{Token: token, Style: style}
 		_ = el.Render(w, ctx)
@@ -232,6 +234,8 @@ func nodeContent(node ast.Node, source []byte) ([]byte, error) {
 				if _, err := builder.Write(nn.Label(source)); err != nil {
 					return fmt.Errorf("glamour: error writing autolink node: %w", err)
 				}
+			case *east.Emoji:
+				builder.WriteString(string(nn.Value.Unicode))
 			default:
 				if err := traverse(nn); err != nil {
 					return err
