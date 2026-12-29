@@ -3,7 +3,6 @@ package ansi
 import (
 	"bytes"
 	"fmt"
-	"html"
 	"io"
 	"net/url"
 	"slices"
@@ -16,6 +15,7 @@ import (
 	east "github.com/yuin/goldmark-emoji/ast"
 	"github.com/yuin/goldmark/ast"
 	astext "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/util"
 )
 
 type tableLink struct {
@@ -56,7 +56,7 @@ func (e *TableElement) printTableLinks(ctx RenderContext) {
 		}
 
 		var b bytes.Buffer
-		el := &BaseElement{Token: token, Style: style}
+		el := &literalElement{Token: token, Style: style}
 		_ = el.Render(io.MultiWriter(w, &b), ctx)
 		return b.String()
 	}
@@ -197,21 +197,32 @@ func isInsideTable(node ast.Node) bool {
 func nodeContent(node ast.Node, source []byte) ([]byte, error) {
 	var builder bytes.Buffer
 
-	// Image references must match ast.Image.Text, which omits emoji.
-	includeEmoji := node.Kind() == ast.KindLink
-
 	var traverse func(node ast.Node) error
 	traverse = func(node ast.Node) error {
 		for n := node.FirstChild(); n != nil; n = n.NextSibling() {
+			if isLineBreakTag(n, source) {
+				// The text is shown on one line below the table as well.
+				builder.WriteByte(' ')
+				continue
+			}
 			switch nn := n.(type) {
 			case *ast.Text:
-				if _, err := builder.WriteString(html.UnescapeString(string(nn.Segment.Value(source)))); err != nil {
+				text := nn.Segment.Value(source)
+				if node.Kind() != ast.KindCodeSpan {
+					text = []byte(unescapeEntities(string(util.UnescapePunctuations(text))))
+				}
+				if _, err := builder.Write(text); err != nil {
 					return fmt.Errorf("glamour: error writing text node: %w", err)
 				}
-			case *east.Emoji:
-				if includeEmoji {
-					builder.WriteString(string(nn.Value.Unicode))
+				if nn.SoftLineBreak() || nn.HardLineBreak() {
+					builder.WriteByte(' ')
 				}
+			case *ast.AutoLink:
+				if _, err := builder.Write(nn.Label(source)); err != nil {
+					return fmt.Errorf("glamour: error writing autolink node: %w", err)
+				}
+			case *east.Emoji:
+				builder.WriteString(string(nn.Value.Unicode))
 			default:
 				if err := traverse(nn); err != nil {
 					return err

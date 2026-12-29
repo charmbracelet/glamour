@@ -3,11 +3,13 @@ package ansi
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/yuin/goldmark"
 	emoji "github.com/yuin/goldmark-emoji"
@@ -196,5 +198,26 @@ func TestResolveRelativeURL(t *testing.T) {
 				t.Errorf("resolveRelativeURL(%q, %q) = %q, want %q", tc.baseURL, tc.rel, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestBackslashEscapes(t *testing.T) {
+	const table = "| h |\n|---|\n| %s |"
+	for in, want := range map[string]string{
+		`\!\"\#\$\%\&\'\(\)\*\+\,\-\.\/\:\;\<\=\>\?\@\[\\\]\^\_\{\|\}\~`: "!\"#$%&'()*+,-./:;<=>?@[\\]^_{|}~",
+		`\a \\~ \\\~`:                                     `\a \~ \~`,
+		"`\\~`":                                           `\~`,
+		"[`\\~` \\~](http://e.com)":                       `\~ ~ http://e.com`,
+		"![`\\~` a\\_b](http://e.com/a.png)":              `Image: \~ a_b → http://e.com/a.png`,
+		"![a\nb](http://e.com/a.png)":                     "Image: a b → http://e.com/a.png",
+		"![a <http://x.y> b](http://e.com/a.png)":         `Image: a http://x.y b → http://e.com/a.png`,
+		fmt.Sprintf(table, `![a\_b](http://e.com/a.png)`): `h Image: a_b[1] [1]: Image: a_b → http://e.com/a.png`,
+		fmt.Sprintf(table, "[`\\~` \\~](http://e.com)"):   `h \~ ~[1] [1]: \~ ~ http://e.com`,
+	} {
+		out, _ := renderImage(t, Options{WordWrap: 80}, in)
+		text := strings.NewReplacer("─", " ", "\u00a0", " ").Replace(xansi.Strip(out))
+		if got := strings.Join(strings.Fields(text), " "); got != want {
+			t.Errorf("%s: got %q, want %q", in, got, want)
+		}
 	}
 }
