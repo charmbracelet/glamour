@@ -508,13 +508,16 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		n := node.(*ast.HTMLBlock)
 		if ctx.options.ImageProtocol != ImageProtocolNone {
 			if el := parseHTMLImages(ctx, string(n.Text(source))); el != nil { //nolint: staticcheck
-				return Element{Renderer: el}
+				return Element{Renderer: &htmlBlockElement{content: el, newLine: &newLineElement{tr: tr, node: node, source: source}}}
 			}
 		}
 		return Element{
-			Renderer: &htmlElement{
-				HTML:  string(n.Text(source)), //nolint: staticcheck
-				Style: ctx.options.Styles.HTMLBlock.StylePrimitive,
+			Renderer: &htmlBlockElement{
+				content: &htmlElement{
+					HTML:  string(n.Text(source)), //nolint: staticcheck
+					Style: ctx.options.Styles.HTMLBlock.StylePrimitive,
+				},
+				newLine: &newLineElement{tr: tr, node: node, source: source},
 			},
 		}
 	case ast.KindRawHTML:
@@ -571,7 +574,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		// handled by KindListItem
 		return Element{}
 	case ast.KindTextBlock:
-		return Element{}
+		return Element{Renderer: &newLineElement{tr: tr, node: node, source: source}}
 
 	case east.KindEmoji:
 		n := node.(*east.Emoji)
