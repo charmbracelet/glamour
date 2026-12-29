@@ -45,7 +45,7 @@ func (e *ParagraphElement) Finish(w io.Writer, ctx RenderContext) error {
 	rules := bs.Current().Style
 
 	mw := NewMarginWriter(ctx, w, rules)
-	if len(strings.TrimSpace(bs.Current().Block.String())) > 0 {
+	if len(strings.Trim(bs.Current().Block.String(), " \t\n"+hardLineBreak)) > 0 {
 		blk := bs.Current().Block.String()
 		if bs.Current().reflow {
 			blk = strings.ReplaceAll(blk, "\n", " ")

@@ -3,6 +3,7 @@ package ansi
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
@@ -14,6 +15,14 @@ import (
 // imagePolicy removes all HTML other than images.
 var imagePolicy = bluemonday.StrictPolicy().AllowAttrs("src", "alt").OnElements("img")
 
+// htmlPolicy keeps line breaks as well. Without attributes, which can contain a
+// tag or the end of one, they are easy to find.
+var htmlPolicy = bluemonday.StrictPolicy().AllowAttrs("src", "alt").OnElements("img").AllowElements("br")
+
+// htmlLineBreak matches a <br> tag along with the newlines next to it, as those
+// are kept in HTML blocks and would add empty lines.
+var htmlLineBreak = regexp.MustCompile(`(?i)([ \t]*\n)?[ \t]*<br/?>([ \t]*\n)?`)
+
 // htmlElement renders the text and the images of a piece of HTML.
 type htmlElement struct {
 	HTML  string
@@ -22,7 +31,8 @@ type htmlElement struct {
 
 // Render renders an htmlElement.
 func (e *htmlElement) Render(w io.Writer, ctx RenderContext) error {
-	z := html.NewTokenizer(strings.NewReader(strings.TrimSpace(imagePolicy.Sanitize(e.HTML))))
+	source := htmlLineBreak.ReplaceAllString(htmlPolicy.Sanitize(e.HTML), "\n")
+	z := html.NewTokenizer(strings.NewReader(strings.TrimSpace(source)))
 	for z.Next() != html.ErrorToken {
 		var el ElementRenderer
 		// A token has its entities decoded, which can make a command.

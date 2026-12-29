@@ -12,7 +12,7 @@ import (
 	astext "github.com/yuin/goldmark/extension/ast"
 )
 
-var lineBreakTag = regexp.MustCompile(`(?i)^<br\s*/?>$`)
+var lineBreakTag = regexp.MustCompile(`(?i)^<br(\s(?s:.*))?/?>$`)
 
 // isLineBreakTag reports whether node is a <br> tag.
 func isLineBreakTag(node ast.Node, source []byte) bool {
@@ -32,6 +32,45 @@ func startsLine(node ast.Node, source []byte) bool {
 		prev = prev.PreviousSibling()
 	}
 	return isLineBreakTag(prev, source)
+}
+
+// endsBlock reports whether nothing is shown after node in its block.
+func endsBlock(node ast.Node, source []byte) bool {
+	for ; node != nil && node.Type() == ast.TypeInline; node = node.Parent() {
+		for next := node.NextSibling(); next != nil; next = next.NextSibling() {
+			var shown string
+			switch n := next.(type) {
+			case *ast.Text:
+				shown = string(n.Segment.Value(source))
+			case *ast.RawHTML:
+				if isLineBreakTag(n, source) {
+					return false
+				}
+				shown = imagePolicy.Sanitize(string(n.Segments.Value(source)))
+			default:
+				return false
+			}
+			if strings.TrimSpace(shown) != "" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// A lineBreakElement renders a <br> tag.
+type lineBreakElement struct{}
+
+// Render renders a lineBreakElement.
+func (lineBreakElement) Render(w io.Writer, ctx RenderContext) error {
+	s := "\n"
+	if ctx.blockStack.Current().reflow {
+		s = hardLineBreak
+	}
+	if _, err := io.WriteString(w, s); err != nil {
+		return fmt.Errorf("glamour: error writing line break: %w", err)
+	}
+	return nil
 }
 
 // ElementRenderer is called when entering a markdown node.
@@ -213,7 +252,8 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		n := node.(*ast.Text)
 		// Decode first, as that would replace the mark of a hard line break.
 		s := unescapeEntities(string(n.Segment.Value(source)))
-		if isInsideTable(n) && startsLine(n, source) {
+		afterBreak := startsLine(n, source)
+		if afterBreak {
 			s = strings.TrimLeft(s, " ") // It would indent the new line.
 		}
 
@@ -222,7 +262,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			s += hardLineBreak
 		case n.HardLineBreak():
 			s += "\n"
-		case n.SoftLineBreak():
+		case n.SoftLineBreak() && (!afterBreak || s != ""):
 			// A soft line break is a space unless newlines are preserved.
 			// Paragraphs do this when they finish, but list item text is
 			// rendered without a paragraph element, so do it here.
@@ -479,8 +519,11 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		}
 	case ast.KindRawHTML:
 		n := node.(*ast.RawHTML)
-		if isInsideTable(n) && isLineBreakTag(n, source) {
-			return Element{Renderer: &BaseElement{Token: "\n"}}
+		if isLineBreakTag(n, source) {
+			if !isInsideTable(n) && endsBlock(n, source) {
+				return Element{} // It would add an empty line.
+			}
+			return Element{Renderer: lineBreakElement{}}
 		}
 		if ctx.options.ImageProtocol != ImageProtocolNone {
 			if el := parseHTMLImages(ctx, string(n.Text(source))); el != nil { //nolint: staticcheck
