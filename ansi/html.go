@@ -78,26 +78,14 @@ func (e *htmlBlockElement) Render(w io.Writer, ctx RenderContext) error {
 	if err := e.content.Render(&b, ctx); err != nil {
 		return fmt.Errorf("glamour: error rendering HTML: %w", err)
 	}
-	indent, err := e.newLine.indent(ctx)
-	if err != nil {
-		return err
-	}
-	content := b.String()
-	if _, ok := e.content.(*htmlElement); ok {
-		content = strings.ReplaceAll(content, "\n", "\n"+indent)
-	}
 
 	// A comment shows nothing, and some images start a line themselves.
-	if content != "" && content[0] != '\n' {
-		var start string
-		if onNewLine(ctx) {
-			start = indent
-		} else if e.newLine.needed(ctx) {
-			start = "\n" + indent
+	if b.Len() > 0 && b.Bytes()[0] != '\n' {
+		if err := e.newLine.Render(w, ctx); err != nil {
+			return err
 		}
-		_, _ = renderText(w, ctx.blockStack.Current().Style.StylePrimitive, start)
 	}
-	if _, err := io.WriteString(w, content); err != nil {
+	if _, err := b.WriteTo(w); err != nil {
 		return fmt.Errorf("glamour: error writing HTML: %w", err)
 	}
 	return nil
@@ -106,7 +94,6 @@ func (e *htmlBlockElement) Render(w io.Writer, ctx RenderContext) error {
 // newLineElement starts a new line for node, unless it is at the start of one or
 // nothing comes before it in its block.
 type newLineElement struct {
-	tr     *ANSIRenderer
 	node   ast.Node
 	source []byte
 }
@@ -116,11 +103,7 @@ func (e *newLineElement) Render(w io.Writer, ctx RenderContext) error {
 	if !e.needed(ctx) {
 		return nil
 	}
-	indent, err := e.indent(ctx)
-	if err != nil {
-		return err
-	}
-	_, err = renderText(w, ctx.blockStack.Current().Style.StylePrimitive, "\n"+indent)
+	_, err := renderText(w, ctx.blockStack.Current().Style.StylePrimitive, "\n")
 	return err
 }
 
@@ -128,25 +111,18 @@ func (e *newLineElement) needed(ctx RenderContext) bool {
 	if onNewLine(ctx) {
 		return false
 	}
-	prev := e.node.PreviousSibling()
-	for prev != nil && showsNothing(prev, e.source) {
-		prev = prev.PreviousSibling()
-	}
-	return prev != nil // Otherwise only the marker of a list item or a prefix is there.
+	// Otherwise only the marker of a list item or a prefix is there.
+	return followsShown(e.node, e.source)
 }
 
-// indent returns what aligns a line with the text of the list item that node is
-// in, if any.
-func (e *newLineElement) indent(ctx RenderContext) (string, error) {
-	item := e.node.Parent()
-	if item.Kind() != ast.KindListItem {
-		return "", nil
+// followsShown reports whether a block before node, in the same parent, is
+// shown.
+func followsShown(node ast.Node, source []byte) bool {
+	prev := node.PreviousSibling()
+	for prev != nil && showsNothing(prev, source) {
+		prev = prev.PreviousSibling()
 	}
-	var marker strings.Builder
-	if err := e.tr.NewElement(item, e.source).Renderer.Render(&marker, ctx); err != nil {
-		return "", fmt.Errorf("glamour: error rendering list item marker: %w", err)
-	}
-	return strings.Repeat(" ", xansi.StringWidth(marker.String())), nil
+	return prev != nil
 }
 
 // onNewLine reports whether nothing is on the last line of the current block.

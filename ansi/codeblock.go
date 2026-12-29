@@ -145,7 +145,11 @@ func (e *CodeBlockElement) Render(w io.Writer, ctx RenderContext) error {
 	}
 
 	indent := int(indentation + margin)
-	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, indent, bs.Len()))
+	if item := bs.Current(); item.item {
+		// The text of the item is indented by the width of its marker.
+		indent = max(0, indent-int(*item.Style.Indent))
+	}
+	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, indent, bs.depth()))
 	defer iw.Close() //nolint:errcheck
 	if _, err := io.WriteString(iw, wrapCode(code.String(), int(bs.Width(ctx))-indent)); err != nil {
 		return fmt.Errorf("glamour: error writing code: %w", err)

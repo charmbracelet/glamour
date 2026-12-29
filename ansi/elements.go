@@ -135,13 +135,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 				if isFirst(node) {
 					return Element{}
 				}
-				return Element{
-					Renderer: &itemParagraphElement{
-						marker: func() ElementRenderer {
-							return tr.NewElement(node.Parent(), source).Renderer
-						},
-					},
-				}
+				return Element{Entering: "\n"}
 			}
 		}
 		return Element{
@@ -194,6 +188,8 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			Style:   cascadeStyle(ctx.blockStack.Current().Style, s, false),
 			Margin:  true,
 			Newline: newline,
+
+			list: true,
 		}
 		return Element{
 			Entering: "\n",
@@ -202,20 +198,10 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		}
 
 	case ast.KindListItem:
-		var l uint
+		list := node.Parent().(*ast.List)
 		var e uint
-		l = 1
-		n := node
-		for n.PreviousSibling() != nil && (n.PreviousSibling().Kind() == ast.KindListItem) {
-			l++
-			n = n.PreviousSibling()
-		}
-		ordered := node.Parent().(*ast.List).IsOrdered()
-		if ordered {
-			e = l
-			if node.Parent().(*ast.List).Start != 1 {
-				e += uint(node.Parent().(*ast.List).Start) - 1
-			}
+		if list.IsOrdered() {
+			e = uint(list.Start) + ctx.blockStack.Current().items
 		}
 
 		post := "\n"
@@ -224,27 +210,28 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			post = ""
 		}
 
+		item := &listItemElement{
+			marker: &ItemElement{
+				IsOrdered:   list.IsOrdered(),
+				Enumeration: e,
+			},
+		}
 		if node.FirstChild() != nil &&
 			node.FirstChild().FirstChild() != nil &&
 			node.FirstChild().FirstChild().Kind() == astext.KindTaskCheckBox {
 			nc := node.FirstChild().FirstChild().(*astext.TaskCheckBox)
-
-			var task ElementRenderer = &TaskElement{Checked: nc.IsChecked}
-			if ordered {
-				task = &CompoundElement{Elements: []ElementRenderer{
-					&ItemElement{IsOrdered: true, Enumeration: e},
-					task,
-				}}
+			task := &TaskElement{Checked: nc.IsChecked}
+			if list.IsOrdered() {
+				item.marker = &CompoundElement{Elements: []ElementRenderer{item.marker, task}}
+			} else {
+				item.marker = task
 			}
-			return Element{Exiting: post, Renderer: task}
 		}
 
 		return Element{
-			Exiting: post,
-			Renderer: &ItemElement{
-				IsOrdered:   ordered,
-				Enumeration: e,
-			},
+			Exiting:  post,
+			Renderer: item,
+			Finisher: item,
 		}
 
 	// Text Elements
@@ -508,7 +495,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		n := node.(*ast.HTMLBlock)
 		if ctx.options.ImageProtocol != ImageProtocolNone {
 			if el := parseHTMLImages(ctx, string(n.Text(source))); el != nil { //nolint: staticcheck
-				return Element{Renderer: &htmlBlockElement{content: el, newLine: &newLineElement{tr: tr, node: node, source: source}}}
+				return Element{Renderer: &htmlBlockElement{content: el, newLine: &newLineElement{node: node, source: source}}}
 			}
 		}
 		return Element{
@@ -517,7 +504,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 					HTML:  string(n.Text(source)), //nolint: staticcheck
 					Style: ctx.options.Styles.HTMLBlock.StylePrimitive,
 				},
-				newLine: &newLineElement{tr: tr, node: node, source: source},
+				newLine: &newLineElement{node: node, source: source},
 			},
 		}
 	case ast.KindRawHTML:
@@ -548,14 +535,25 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			Margin:  true,
 			Newline: true,
 		}
+		var entering string
+		if ctx.blockStack.Current().item && !onNewLine(ctx) {
+			// Its first line is padded, and would follow the item's text.
+			entering = "\n"
+		}
 		return Element{
+			Entering: entering,
 			Renderer: e,
 			Finisher: e,
 		}
 
 	case astext.KindDefinitionTerm:
+		entering := "\n"
+		if item := ctx.blockStack.Parent(); node.PreviousSibling() == nil && item.item &&
+			(item.Block.Len() > 0 || followsShown(node.Parent(), source)) {
+			entering = "" // The list is on a new line already.
+		}
 		return Element{
-			Entering: "\n",
+			Entering: entering,
 			Renderer: &BaseElement{
 				Style: ctx.options.Styles.DefinitionTerm,
 			},
@@ -574,7 +572,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		// handled by KindListItem
 		return Element{}
 	case ast.KindTextBlock:
-		return Element{Renderer: &newLineElement{tr: tr, node: node, source: source}}
+		return Element{Renderer: &newLineElement{node: node, source: source}}
 
 	case east.KindEmoji:
 		n := node.(*east.Emoji)

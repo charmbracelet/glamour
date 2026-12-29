@@ -63,7 +63,7 @@ func TestDocumentsCannotSendTerminalCommands(t *testing.T) {
 	documents := map[string]string{
 		"text": "a @ b", "bold": "**a @ b**", "nested": "~~&**#27;**[2J @~~", "code": "`a @ b`",
 		"code block": "```go\nx := 1 // @\n```", "plain block": "```\n@\n```", "language": "```@\nx\n```", "indented block": "    a @",
-		"heading": "# a @", "list": "- a @\n  - @", "task": "- [ ] @", "quote": "> @", "strikethrough": "~~a @~~",
+		"heading": "# a @", "list": "- a @\n  - @", "list blocks": "10. a @\n\n    @\n    > @\n\n    - @\n\n    ```\n    @\n    ```", "task": "- [ ] @", "quote": "> @", "strikethrough": "~~a @~~",
 		"table": "|a @|\n|-|\n|@|", "table link": "|a|\n|-|\n|[a @](http://e.com/@ \"@\")|", "table image": "|a|\n|-|\n|![a @](http://e.com/@)|",
 		"link": "[a @](http://e.com)", "URL": "[a](<http://e.com/@>)", "reference": "[a][b @]\n\n[b @]: <http://e.com/@> \"@\"", "autolink": "<http://e.com/@>", "bare URL": "http://e.com/@",
 		"image": "![a @](<http://e.com/@>)", "HTML": "<p title=\"@\">@</p>", "inline HTML": "a <b title=\"@\">@</b>", "HTML image": "<img src=\"@\" alt=\"@\">",

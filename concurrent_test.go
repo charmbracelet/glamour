@@ -20,6 +20,7 @@ func TestConcurrentRenders(t *testing.T) {
 		"| a |\n|---|\n| [b](http://e.com) ![c](d.png) |",
 		"```go\nfunc a() {}\n```\n\n~~a *b*~~\n\n<div>c</div>",
 		"a\n\n![](" + path + ")\n\nb",
+		"8. a\n   3. b\n   4. [x] c\n      - d\n   5. e\n9. f\n\n   <p>g</p>\n10. h<br>i\n    1. j\n11. k",
 	}
 	for name, options := range map[string][]TermRendererOption{
 		"dark":         {WithStandardStyle("dark")},
