@@ -78,13 +78,9 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	// Heading
 	case ast.KindHeading:
 		n := node.(*ast.Heading)
-		first := node.PreviousSibling() == nil
-		for previous := node.PreviousSibling(); previous != nil && previous.Kind() == ast.KindLinkReferenceDefinition; previous = previous.PreviousSibling() {
-			first = previous.PreviousSibling() == nil
-		}
 		he := &HeadingElement{
 			Level: n.Level,
-			First: first,
+			First: isFirst(node),
 		}
 		return Element{
 			Exiting:  "",
@@ -97,7 +93,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		if node.Parent() != nil {
 			kind := node.Parent().Kind()
 			if kind == ast.KindListItem {
-				if startsItem(node) {
+				if isFirst(node) {
 					return Element{}
 				}
 				return Element{
@@ -111,7 +107,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		}
 		return Element{
 			Renderer: &ParagraphElement{
-				First: node.PreviousSibling() == nil,
+				First: isFirst(node),
 			},
 			Finisher: &ParagraphElement{},
 		}

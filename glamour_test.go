@@ -69,25 +69,23 @@ func TestTermRenderer(t *testing.T) {
 	golden.RequireEqual(t, []byte(b))
 }
 
-func TestReferenceDefinitionsDoNotAddLeadingHeadingBreak(t *testing.T) {
-	withoutDefinition, err := NewTermRenderer(WithStandardStyle(styles.DarkStyle))
+func TestReferenceDefinitionsDoNotAddLeadingBreak(t *testing.T) {
+	r, err := NewTermRenderer(WithStandardStyle(styles.DarkStyle))
 	if err != nil {
 		t.Fatal(err)
 	}
-	withDefinition, err := NewTermRenderer(WithStandardStyle(styles.DarkStyle))
-	if err != nil {
-		t.Fatal(err)
-	}
-	plain, err := withoutDefinition.Render("# Hello")
-	if err != nil {
-		t.Fatal(err)
-	}
-	withReference, err := withDefinition.Render("[unused]: https://example.com\n# Hello")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if withReference != plain {
-		t.Fatalf("reference definitions changed heading output\nwithout: %q\nwith: %q", plain, withReference)
+	for _, in := range []string{"# Hello", "Hello"} {
+		want, err := r.Render(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.Render("[unused]: https://example.com\n\n" + in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%q after a definition = %q, want %q", in, got, want)
+		}
 	}
 }
 
