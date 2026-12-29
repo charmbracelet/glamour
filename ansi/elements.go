@@ -124,7 +124,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		// otherwise emit a trailing blank line for each level of nesting,
 		// accumulating extra blank lines after deeply nested items (#102).
 		newline := true
-		if p := node.Parent(); p != nil && p.Kind() == ast.KindListItem && p.NextSibling() == nil {
+		if p := node.Parent(); p != nil && p.Kind() == ast.KindListItem && p.NextSibling() == nil && node.NextSibling() == nil {
 			newline = false
 		}
 
