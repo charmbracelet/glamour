@@ -198,6 +198,11 @@ func nodeContent(node ast.Node, source []byte) ([]byte, error) {
 	var traverse func(node ast.Node) error
 	traverse = func(node ast.Node) error {
 		for n := node.FirstChild(); n != nil; n = n.NextSibling() {
+			if raw, ok := n.(*ast.RawHTML); ok && tableLineBreak.Match(raw.Segments.Value(source)) {
+				// The text is shown on one line below the table as well.
+				builder.WriteByte(' ')
+				continue
+			}
 			switch nn := n.(type) {
 			case *ast.Text:
 				if _, err := builder.WriteString(unescapeEntities(string(nn.Segment.Value(source)))); err != nil {

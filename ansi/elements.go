@@ -409,12 +409,10 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	case astext.KindTableCell:
 		n := node.(*astext.TableCell)
 		var children []ElementRenderer
-		for nn := n.FirstChild(); nn != nil; nn = nn.NextSibling() {
-			if raw, ok := nn.(*ast.RawHTML); ok && tableLineBreak.Match(raw.Segments.Value(source)) {
-				children = append(children, &BaseElement{Token: "\n"})
-				continue
-			}
+		nn := n.FirstChild()
+		for nn != nil {
 			children = append(children, tr.NewElement(nn, source).Renderer)
+			nn = nn.NextSibling()
 		}
 
 		r := &TableCellElement{
@@ -450,6 +448,9 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		}
 	case ast.KindRawHTML:
 		n := node.(*ast.RawHTML)
+		if isInsideTable(n) && tableLineBreak.Match(n.Segments.Value(source)) {
+			return Element{Renderer: &BaseElement{Token: "\n"}}
+		}
 		if ctx.options.ImageProtocol != ImageProtocolNone {
 			if el := parseHTMLImages(ctx, string(n.Text(source))); el != nil { //nolint: staticcheck
 				return Element{Renderer: el}
