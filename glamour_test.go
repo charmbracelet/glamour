@@ -378,6 +378,42 @@ func TestTableCellCodeSpanBackslashes(t *testing.T) {
 	}
 }
 
+func TestEmphasisDelimiters(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"**see [docs](https://example.com) now**", "**see docs https://example.com now**"},
+		{"*[guide](#next)*", "*guide*"},
+		{"**<br>**", ""},
+	} {
+		out, err := Render(tc.input, styles.NoTTYStyle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(xansi.Strip(out)); got != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.input, got, tc.want)
+		}
+	}
+}
+
+// The delimiters look the same around plain text and around several elements.
+func TestEmphasisDelimiterStyles(t *testing.T) {
+	const style = `{"text":{"color":"99"},"strong":{"block_prefix":"[","prefix":"S","suffix":"E","block_suffix":"]","bold":true}}`
+	r, err := NewTermRenderer(WithStylesFromJSONBytes([]byte(style)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []string{"**plain**", "**a [l](u) b**"} {
+		out, err := r.Render(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"\x1b[1m[", "\x1b[38;5;99;1mS", "\x1b[1m]"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%q: expected %q in %q", in, want, out)
+			}
+		}
+	}
+}
+
 func TestWithHyperlinkModeInline(t *testing.T) {
 	r, err := NewTermRenderer(
 		WithHyperlinkMode(ansi.HyperlinkModeInline),
