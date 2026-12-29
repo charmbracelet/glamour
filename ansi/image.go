@@ -20,7 +20,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +27,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
 	"github.com/charmbracelet/x/ansi/sixel"
+	"golang.org/x/net/html"
 )
 
 const (
@@ -99,9 +99,6 @@ type graphicsSequences struct {
 	// via [ANSIRenderer.GraphicsCommands].
 	commands []string
 }
-
-// htmlImgRegex matches <img> tags and captures the src attribute.
-var htmlImgRegex = regexp.MustCompile(`<img[^>]+src=["']([^"']+)["'][^>]*>`)
 
 // An ImageElement is used to render images elements.
 type ImageElement struct {
@@ -889,15 +886,23 @@ var lineBreaks = strings.NewReplacer("\t", "", "\n", "", "\r", "")
 
 // parseHTMLImages extracts <img> tags from HTML and returns an ImageElement
 // for each one found. Returns nil if no images are found.
-func parseHTMLImages(ctx RenderContext, html string) ElementRenderer {
-	matches := htmlImgRegex.FindAllStringSubmatch(html, -1)
-	if len(matches) == 0 {
-		return nil
-	}
-
+func parseHTMLImages(ctx RenderContext, markup string) ElementRenderer {
+	z := html.NewTokenizer(strings.NewReader(markup))
 	var elements []ElementRenderer
-	for _, m := range matches {
-		if len(m) < 2 {
+	for {
+		tt := z.Next()
+		if tt == html.ErrorToken {
+			break
+		}
+		if tt != html.StartTagToken && tt != html.SelfClosingTagToken {
+			continue
+		}
+		tag := z.Token()
+		if tag.Data != "img" {
+			continue
+		}
+		image := htmlImage(ctx, tag)
+		if image.URL == "" {
 			continue
 		}
 		if len(elements) > 0 {
@@ -905,20 +910,12 @@ func parseHTMLImages(ctx RenderContext, html string) ElementRenderer {
 			// markup next to each other, with a space between them.
 			elements = append(elements, spaceElement{})
 		}
-		// Browsers remove tabs and line breaks from URLs as well.
-		src := lineBreaks.Replace(m[1])
-		elements = append(elements, &ImageElement{
-			Text:    "",
-			BaseURL: ctx.options.BaseURL,
-			URL:     src,
-			Inline:  true,
-		})
+		image.Inline = true
+		elements = append(elements, image)
 	}
-
 	if len(elements) == 0 {
 		return nil
 	}
-
 	return &CompoundElement{Elements: elements}
 }
 
