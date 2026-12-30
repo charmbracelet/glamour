@@ -228,3 +228,131 @@ func TestWrapCode(t *testing.T) {
 		})
 	}
 }
+
+func renderCodeBlockSource(s StyleConfig, src string) (string, error) {
+	md := goldmark.New()
+	ar := NewRenderer(Options{WordWrap: 80, Styles: s})
+	md.SetRenderer(renderer.NewRenderer(
+		renderer.WithNodeRenderers(util.Prioritized(ar, 1000))))
+
+	var buf bytes.Buffer
+	err := md.Convert([]byte(src), &buf)
+	return buf.String(), err
+}
+
+// TestCodeBlockIndentToken verifies that CodeBlockElement honors IndentToken
+// for both fallback (unhighlighted) and chroma-highlighted code blocks while
+// preserving the default space indent when IndentToken is unset.
+func TestCodeBlockIndentToken(t *testing.T) {
+	uintPtr := func(u uint) *uint { return &u }
+	strPtr := func(s string) *string { return &s }
+
+	const md = "```go\nline1\nline2\n```\n"
+
+	t.Run("fallback with indent token", func(t *testing.T) {
+		var s StyleConfig
+		s.CodeBlock.Indent = uintPtr(1)
+		s.CodeBlock.IndentToken = strPtr("| ")
+
+		got, err := renderCodeBlockSource(s, md)
+		if err != nil {
+			t.Fatalf("render failed: %v", err)
+		}
+		for _, want := range []string{"| line1", "| line2"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("expected %q in output, got %q", want, got)
+			}
+		}
+	})
+
+	t.Run("chroma with indent token", func(t *testing.T) {
+		s := chromaTestStyle("#ff0000")
+		s.CodeBlock.Indent = uintPtr(1)
+		s.CodeBlock.IndentToken = strPtr("│ ")
+
+		got, err := renderCodeBlockSource(s, md)
+		if err != nil {
+			t.Fatalf("render failed: %v", err)
+		}
+		if !strings.Contains(got, "38;5;196") {
+			t.Errorf("expected chroma color in output, got %q", got)
+		}
+		plain := xansi.Strip(got)
+		for _, want := range []string{"│ line1", "│ line2"} {
+			if !strings.Contains(plain, want) {
+				t.Errorf("expected %q in stripped output, got %q", want, plain)
+			}
+		}
+	})
+
+	t.Run("default space when indent token unset", func(t *testing.T) {
+		var s StyleConfig
+		s.CodeBlock.Indent = uintPtr(2)
+
+		got, err := renderCodeBlockSource(s, md)
+		if err != nil {
+			t.Fatalf("render failed: %v", err)
+		}
+		for _, want := range []string{"  line1", "  line2"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("expected %q in output, got %q", want, got)
+			}
+		}
+	})
+
+	t.Run("empty indent token emits no prefix", func(t *testing.T) {
+		var s StyleConfig
+		s.CodeBlock.Indent = uintPtr(2)
+		s.CodeBlock.IndentToken = strPtr("")
+
+		got, err := renderCodeBlockSource(s, md)
+		if err != nil {
+			t.Fatalf("render failed: %v", err)
+		}
+		if strings.Contains(got, "  line1") {
+			t.Errorf("expected empty indent token not to emit spaces, got %q", got)
+		}
+		if !strings.Contains(got, "\nline1") {
+			t.Errorf("expected unindented line1 in output, got %q", got)
+		}
+	})
+
+	t.Run("token follows the margin", func(t *testing.T) {
+		var s StyleConfig
+		s.CodeBlock.Indent = uintPtr(1)
+		s.CodeBlock.Margin = uintPtr(2)
+		s.CodeBlock.IndentToken = strPtr("| ")
+
+		got, err := renderCodeBlockSource(s, md)
+		if err != nil {
+			t.Fatalf("render failed: %v", err)
+		}
+		if want := "\n  | line1"; !strings.Contains(xansi.Strip(got), want) {
+			t.Errorf("expected %q in output, got %q", want, got)
+		}
+	})
+
+	t.Run("wrapped lines keep the token and fit the width", func(t *testing.T) {
+		var s StyleConfig
+		s.CodeBlock.Indent = uintPtr(2)
+		s.CodeBlock.IndentToken = strPtr("| ")
+
+		got, err := renderCodeBlockSource(s, "```\n"+strings.Repeat("word ", 40)+"\n```\n")
+		if err != nil {
+			t.Fatalf("render failed: %v", err)
+		}
+		// Blank lines of the document surround the block.
+		lines := strings.Split(strings.TrimSpace(xansi.Strip(got)), "\n")
+		if len(lines) < 3 {
+			t.Fatalf("expected the code to wrap, got %q", got)
+		}
+		for _, line := range lines {
+			if !strings.HasPrefix(line, "| | ") {
+				t.Errorf("line without its token: %q", line)
+			}
+			if w := xansi.StringWidth(line); w > 80 {
+				t.Errorf("line is %d cells wide: %q", w, line)
+			}
+		}
+	})
+}

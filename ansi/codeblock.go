@@ -144,14 +144,22 @@ func (e *CodeBlockElement) Render(w io.Writer, ctx RenderContext) error {
 		}
 	}
 
-	indent := int(indentation + margin)
+	parent := bs.Current().Style.StylePrimitive
+	blanks := int(indentation + margin)
+	var tokens string
+	if rules.IndentToken != nil {
+		// As in blockIndent, the token replaces the indent, not the margin.
+		blanks = int(margin)
+		tokens = strings.Repeat(styleText(parent, *rules.IndentToken), int(indentation))
+	}
 	if item := bs.Current(); item.item {
 		// The text of the item is indented by the width of its marker.
-		indent = max(0, indent-int(*item.Style.Indent))
+		blanks = max(0, blanks-int(*item.Style.Indent))
 	}
-	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, indent, bs.depth()))
+	indent := styledBlanks(parent, blanks, bs.depth()) + tokens
+	iw := newIndentRunWriter(w, w, indent)
 	defer iw.Close() //nolint:errcheck
-	if _, err := io.WriteString(iw, wrapCode(code.String(), int(bs.Width(ctx))-indent)); err != nil {
+	if _, err := io.WriteString(iw, wrapCode(code.String(), int(bs.Width(ctx))-lipgloss.Width(indent))); err != nil {
 		return fmt.Errorf("glamour: error writing code: %w", err)
 	}
 	return nil
