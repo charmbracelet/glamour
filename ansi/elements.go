@@ -443,6 +443,11 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	case ast.KindCodeSpan:
 		n := node.(*ast.CodeSpan)
 		s := string(n.Text(source)) //nolint: staticcheck
+		// A line break in a code span is a space. Paragraphs reflow their text
+		// when they finish, but list items and headings don't, so do it here.
+		if !ctx.options.PreserveNewLines {
+			s = strings.ReplaceAll(s, "\n", " ")
+		}
 		return Element{
 			Renderer: &CodeSpanElement{
 				Text:  s,
