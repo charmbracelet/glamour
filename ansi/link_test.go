@@ -58,3 +58,21 @@ func TestURLsThatCannotBeParsedIgnoreTheBaseURL(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestTableDestinationsWithoutWordWrap(t *testing.T) {
+	const source = "| Resource |\n| --- |\n| [Guide](guide.html) |\n| ![Plot](plot.png) |\n"
+	md := goldmark.New(goldmark.WithExtensions(extension.GFM))
+	md.SetRenderer(renderer.NewRenderer(renderer.WithNodeRenderers(
+		util.Prioritized(NewRenderer(Options{BaseURL: "https://example.com/", WordWrap: 0}), 1000),
+	)))
+	var out bytes.Buffer
+	if err := md.Convert([]byte(source), &out); err != nil {
+		t.Fatal(err)
+	}
+	text := xansi.Strip(out.String())
+	for _, want := range []string{"https://example.com/guide.html", "https://example.com/plot.png"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in %q", want, text)
+		}
+	}
+}

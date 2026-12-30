@@ -86,8 +86,11 @@ func (e *TableElement) printTableLinks(ctx RenderContext) {
 			style = ctx.options.Styles.Image
 		}
 
-		linkMaxWidth := max(termWidth-xansi.StringWidth(linkText)-1, 0)
-		token := hyperlink + xansi.Truncate(href, linkMaxWidth, "…") + resetHyperlink
+		if ctx.options.WordWrap > 0 {
+			linkMaxWidth := max(termWidth-xansi.StringWidth(linkText)-1, 0)
+			href = xansi.Truncate(href, linkMaxWidth, "…")
+		}
+		token := hyperlink + href + resetHyperlink
 
 		el := &BaseElement{Token: token, Style: style}
 		_ = el.Render(w, ctx)
