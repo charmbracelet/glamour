@@ -267,6 +267,51 @@ func TestListItemSoftLineBreaks(t *testing.T) {
 	}
 }
 
+func TestCodeSpanLineBreaks(t *testing.T) {
+	const in = "- run `go run ./cmd/server\n  --port 8080` and open the page\n\n" +
+		"Use the `alpha\nbeta` flag\n===\n\n" +
+		"See `gamma\ndelta` too\n"
+
+	for name, tc := range map[string]struct {
+		opts []TermRendererOption
+		want []string
+	}{
+		"reflowed": {
+			want: []string{
+				"• run go run ./cmd/server --port 8080 and open the page",
+				"# Use the alpha beta flag",
+				"See gamma delta too",
+			},
+		},
+		"preserved": {
+			opts: []TermRendererOption{WithPreservedNewLines()},
+			want: []string{"• run go run ./cmd/server\n", "# Use the alpha\n", "See gamma\n"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			opts := append([]TermRendererOption{WithStandardStyle(styles.NoTTYStyle), WithWordWrap(100)}, tc.opts...)
+			r, err := NewTermRenderer(opts...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := r.Render(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Split(out, "\n")
+			for i, l := range lines {
+				lines[i] = strings.TrimSpace(l)
+			}
+			out = strings.Join(lines, "\n")
+			for _, want := range tc.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("missing %q in:\n%s", want, out)
+				}
+			}
+		})
+	}
+}
+
 func TestStyles(t *testing.T) {
 	_, err := NewTermRenderer()
 	if err != nil {
