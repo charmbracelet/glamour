@@ -57,10 +57,14 @@ r, _ := glamour.NewTermRenderer(glamour.WithStylePath("dracula"))
 Want to detect the terminal background yourself? You can use Lip Gloss:
 
 ```go
-import "charm.land/lipgloss/v2"
+import (
+    "os"
+
+    "charm.land/lipgloss/v2"
+)
 
 // Detect if we're on a dark background
-isDark := lipgloss.HasDarkBackground()
+isDark := lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
 
 style := "dark"
 if !isDark {
