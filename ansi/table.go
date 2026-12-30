@@ -20,8 +20,8 @@ type TableElement struct {
 	row      []string
 	source   []byte
 
-	tableImages []tableLink
-	tableLinks  []tableLink
+	tableImages tableLinkIndex
+	tableLinks  tableLinkIndex
 }
 
 // A TableRowElement is used to render a single row in a table.
@@ -127,8 +127,8 @@ func (e *TableElement) setBorders(ctx RenderContext) {
 func (e *TableElement) Finish(_ io.Writer, ctx RenderContext) error {
 	defer func() {
 		ctx.table.lipgloss = nil
-		ctx.table.tableImages = nil
-		ctx.table.tableLinks = nil
+		ctx.table.tableImages = tableLinkIndex{}
+		ctx.table.tableLinks = tableLinkIndex{}
 	}()
 
 	rules := ctx.options.Styles.Table

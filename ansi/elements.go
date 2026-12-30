@@ -314,7 +314,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 				title:    string(n.Title),
 				linkType: linkTypeRegular,
 			}
-			text = linkWithSuffix(tl, ctx.table.tableLinks)
+			text = ctx.table.tableLinks.withSuffix(tl)
 			children = []ElementRenderer{&literalElement{Token: text}}
 		} else {
 			nn := n.FirstChild()
@@ -354,7 +354,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 
 		var renderer ElementRenderer
 		if isFooterLinks {
-			text := linkWithSuffix(newTableAutoLink(u), ctx.table.tableLinks)
+			text := ctx.table.tableLinks.withSuffix(newTableAutoLink(u))
 
 			renderer = &LinkElement{
 				Children: []ElementRenderer{&literalElement{Token: text}},
@@ -392,7 +392,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 				href:     string(n.Destination),
 				linkType: linkTypeImage,
 			}
-			text = linkWithSuffix(tl, ctx.table.tableImages)
+			text = ctx.table.tableImages.withSuffix(tl)
 		}
 
 		return Element{

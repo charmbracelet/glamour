@@ -5,13 +5,11 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 
 	"charm.land/glamour/v2/internal/autolink"
 	xansi "github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/exp/slice"
 	east "github.com/yuin/goldmark-emoji/ast"
 	"github.com/yuin/goldmark/ast"
 	astext "github.com/yuin/goldmark/extension/ast"
@@ -116,22 +114,22 @@ func (e *TableElement) printTableLinks(ctx RenderContext) {
 		}
 	}
 
-	if len(ctx.table.tableLinks) > 0 {
+	if len(ctx.table.tableLinks.entries) > 0 {
 		renderString("\n")
 	}
-	renderList(ctx.table.tableLinks)
+	renderList(ctx.table.tableLinks.entries)
 
-	if len(ctx.table.tableImages) > 0 {
+	if len(ctx.table.tableImages.entries) > 0 {
 		renderString("\n")
 	}
-	renderList(ctx.table.tableImages)
+	renderList(ctx.table.tableImages.entries)
 }
 
 func (e *TableElement) shouldPrintTableLinks(ctx RenderContext) bool {
 	if ctx.options.InlineTableLinks {
 		return false
 	}
-	if len(ctx.table.tableLinks) == 0 && len(ctx.table.tableImages) == 0 {
+	if len(ctx.table.tableLinks.entries) == 0 && len(ctx.table.tableImages.entries) == 0 {
 		return false
 	}
 	return true
@@ -189,8 +187,8 @@ func (e *TableElement) collectLinksAndImages(ctx RenderContext) error {
 		return fmt.Errorf("glamour: error collecting links: %w", err)
 	}
 
-	ctx.table.tableImages = slice.Uniq(images)
-	ctx.table.tableLinks = slice.Uniq(links)
+	ctx.table.tableImages = indexTableLinks(images)
+	ctx.table.tableLinks = indexTableLinks(links)
 	return nil
 }
 
@@ -258,10 +256,33 @@ func linkDomain(href string) string {
 	return "link"
 }
 
-func linkWithSuffix(tl tableLink, list []tableLink) string {
-	index := slices.Index(list, tl)
-	if index == -1 {
-		return tl.content
+// tableLinkIndex keeps footer entries in first-seen order and lets each cell
+// find its number without scanning all preceding links.
+type tableLinkIndex struct {
+	entries []tableLink
+	numbers map[tableLink]int
+}
+
+func indexTableLinks(links []tableLink) tableLinkIndex {
+	if len(links) == 0 {
+		return tableLinkIndex{}
 	}
-	return fmt.Sprintf("%s[%d]", tl.content, index+1)
+	numbers := make(map[tableLink]int, len(links))
+	entries := links[:0]
+	for _, link := range links {
+		if numbers[link] == 0 {
+			entries = append(entries, link)
+			numbers[link] = len(entries)
+		}
+	}
+	clear(links[len(entries):])
+	return tableLinkIndex{entries: entries, numbers: numbers}
+}
+
+func (idx tableLinkIndex) withSuffix(link tableLink) string {
+	number := idx.numbers[link]
+	if number == 0 {
+		return link.content
+	}
+	return fmt.Sprintf("%s[%d]", link.content, number)
 }
