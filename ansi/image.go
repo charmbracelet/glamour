@@ -154,7 +154,7 @@ func (e *ImageElement) Render(w io.Writer, ctx RenderContext) error {
 
 	// The image doesn't display, so its URL is the reader's only access to it.
 	token := hyperlink + link + resetHyperlink
-	el := &BaseElement{
+	el := &literalElement{
 		Token:  token,
 		Prefix: " ",
 		Style:  ctx.options.Styles.Image,

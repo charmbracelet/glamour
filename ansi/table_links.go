@@ -89,7 +89,7 @@ func (e *TableElement) printTableLinks(ctx RenderContext) {
 		linkMaxWidth := max(termWidth-xansi.StringWidth(linkText)-1, 0)
 		token := hyperlink + xansi.Truncate(href, linkMaxWidth, "…") + resetHyperlink
 
-		el := &BaseElement{Token: token, Style: style}
+		el := &literalElement{Token: token, Style: style}
 		_ = el.Render(w, ctx)
 	}
 
@@ -160,7 +160,7 @@ func (e *TableElement) collectLinksAndImages(ctx RenderContext) error {
 				return ast.WalkStop, err
 			}
 			image := tableLink{
-				href:     string(n.Destination),
+				href:     markdownDestination(n.Destination),
 				title:    string(n.Title),
 				content:  string(content),
 				linkType: linkTypeImage,
@@ -175,7 +175,7 @@ func (e *TableElement) collectLinksAndImages(ctx RenderContext) error {
 				return ast.WalkStop, err
 			}
 			link := tableLink{
-				href:     string(n.Destination),
+				href:     markdownDestination(n.Destination),
 				title:    string(n.Title),
 				content:  string(content),
 				linkType: linkTypeRegular,

@@ -596,6 +596,28 @@ func TestWithHyperlinkModeInline(t *testing.T) {
 	}
 }
 
+func TestInlineLinkDestinationEscapes(t *testing.T) {
+	r, err := NewTermRenderer(WithHyperlinkMode(ansi.HyperlinkModeInline), WithBaseURL("https://docs.example/"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for markdown, want := range map[string]string{
+		`[guide](Guide\(v2\).md)`:                       "https://docs.example/Guide(v2).md",
+		`[guide](https://example.org/Guide\(v2\).md)`:   "https://example.org/Guide(v2).md",
+		`[guide](https://example.org/Guide%28v2%29.md)`: "https://example.org/Guide%28v2%29.md",
+		`<https://example.org/a\_b>`:                    `https://example.org/a\_b`,
+	} {
+		out, err := r.Render(markdown)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out, ";"+want+"\a") {
+			t.Errorf("%s: expected hyperlink to %q, got %q", markdown, want, out)
+		}
+	}
+}
+
 func TestWithHyperlinkModeInlineWithBase(t *testing.T) {
 	r, err := NewTermRenderer(
 		WithHyperlinkMode(ansi.HyperlinkModeInline),
@@ -676,6 +698,21 @@ func TestTableFooterLinksWithBaseURL(t *testing.T) {
 			name: "inline", base: "https://docs.example/guide/", inline: true,
 			link: "page.md", image: "figure.png",
 			wantLink: "https://docs.example/guide/page.md", wantImage: "https://docs.example/guide/figure.png",
+		},
+		{
+			name: "escaped punctuation", base: "https://docs.example/guide/",
+			link: `page\(v2\).md`, image: `figure\(v2\).png`,
+			wantLink: "https://docs.example/guide/page(v2).md", wantImage: "https://docs.example/guide/figure(v2).png",
+		},
+		{
+			name: "escaped backslash",
+			link: `page\\_v2.md`, image: `figure\\_v2.png`,
+			wantLink: `page\_v2.md`, wantImage: `figure\_v2.png`,
+		},
+		{
+			name: "inline escaped backslash", inline: true,
+			link: `page\\_v2.md`, image: `figure\\_v2.png`,
+			wantLink: `page\_v2.md`, wantImage: `figure\_v2.png`,
 		},
 		{
 			name: "absolute opaque", base: "https://docs.example/guide/",
