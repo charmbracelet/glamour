@@ -243,6 +243,12 @@ func isChild(node ast.Node) bool {
 	return false
 }
 
+// Resolve Markdown escapes before URL resolution can encode the backslashes.
+// Autolinks and HTML attributes do not use Markdown escapes.
+func markdownDestination(raw []byte) string {
+	return string(util.UnescapePunctuations(raw))
+}
+
 func resolveRelativeURL(baseURL string, rel string) string {
 	if baseURL == "" {
 		return rel

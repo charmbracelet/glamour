@@ -98,7 +98,7 @@ func (e *LinkElement) renderHrefPart(w io.Writer, ctx RenderContext, link string
 		prefix = " "
 	}
 	// A URL that cannot be parsed is shown without a hyperlink.
-	el := &BaseElement{
+	el := &literalElement{
 		Token:  e.hyperlink + link + e.resetHyperlink,
 		Prefix: prefix,
 		Style:  ctx.options.Styles.Link,

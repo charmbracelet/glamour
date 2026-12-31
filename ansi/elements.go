@@ -301,6 +301,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	// Links
 	case ast.KindLink:
 		n := node.(*ast.Link)
+		destination := markdownDestination(n.Destination)
 		isFooterLinks := !ctx.options.InlineTableLinks && isInsideTable(node)
 
 		var children []ElementRenderer
@@ -310,7 +311,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			text := string(content)
 			tl := tableLink{
 				content:  text,
-				href:     string(n.Destination),
+				href:     destination,
 				title:    string(n.Title),
 				linkType: linkTypeRegular,
 			}
@@ -327,7 +328,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 		return Element{
 			Renderer: &LinkElement{
 				BaseURL:  ctx.options.BaseURL,
-				URL:      string(n.Destination),
+				URL:      destination,
 				Children: children,
 				SkipHref: isFooterLinks,
 			},
@@ -375,6 +376,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	// Images
 	case ast.KindImage:
 		n := node.(*ast.Image)
+		destination := markdownDestination(n.Destination)
 		content, err := nodeContent(node, source)
 		if err != nil {
 			content = n.Text(source) //nolint: staticcheck
@@ -384,12 +386,12 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 
 		if isFooterLinks {
 			if text == "" {
-				text = linkDomain(string(n.Destination))
+				text = linkDomain(destination)
 			}
 			tl := tableLink{
 				title:    string(n.Title),
 				content:  text,
-				href:     string(n.Destination),
+				href:     destination,
 				linkType: linkTypeImage,
 			}
 			text = linkWithSuffix(tl, ctx.table.tableImages)
@@ -399,7 +401,7 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			Renderer: &ImageElement{
 				Text:     text,
 				BaseURL:  ctx.options.BaseURL,
-				URL:      string(n.Destination),
+				URL:      destination,
 				TextOnly: isFooterLinks,
 			},
 		}
