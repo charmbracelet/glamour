@@ -14,12 +14,14 @@ import (
 
 func TestURLsThatCannotBeParsedAreShown(t *testing.T) {
 	for name, tt := range map[string]struct{ markdown, want string }{
-		"plain URL":      {"see https://e.com/100% ok", "see https://e.com/100% ok"},
-		"in brackets":    {"<https://e.com/%zz>", "https://e.com/%zz"},
-		"link":           {"[a](<https://e.com/%zz>) b", "a https://e.com/%zz b"},
-		"anchor":         {"[a](#b) c", "a c"},
-		"invalid anchor": {"[a](<#%zz>) c", "a c"},
-		"heading":        {"# [a](<https://e.com/%zz>)", "a https://e.com/%zz"},
+		"plain URL":               {"see https://e.com/100% ok", "see https://e.com/100% ok"},
+		"in brackets":             {"<https://e.com/%zz>", "https://e.com/%zz"},
+		"link":                    {"[a](<https://e.com/%zz>) b", "a https://e.com/%zz b"},
+		"anchor":                  {"[a](#b) c", "a c"},
+		"empty destination":       {"[a]() c", "a c"},
+		"empty angle destination": {"[a](<>) c", "a c"},
+		"invalid anchor":          {"[a](<#%zz>) c", "a c"},
+		"heading":                 {"# [a](<https://e.com/%zz>)", "a https://e.com/%zz"},
 	} {
 		for modeName, mode := range map[string]HyperlinkMode{
 			"auto":   0,

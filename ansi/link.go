@@ -89,8 +89,8 @@ func (e *LinkElement) renderTextPart(w io.Writer, ctx RenderContext, inline bool
 }
 
 func (e *LinkElement) renderHrefPart(w io.Writer, ctx RenderContext, link string) error {
-	if !e.validURL && strings.HasPrefix(link, "#") {
-		return nil // An anchor leads nowhere in a terminal.
+	if link == "" || (!e.validURL && strings.HasPrefix(link, "#")) {
+		return nil // An empty destination or an anchor leads nowhere in a terminal.
 	}
 
 	prefix := ""
@@ -112,7 +112,7 @@ func makeHyperlink(link string) (string, string, bool) {
 	var hyperlink, resetHyperlink string
 
 	u, err := url.Parse(link)
-	validURL := err == nil && "#"+u.Fragment != link // if the URL only consists of an anchor, ignore it
+	validURL := link != "" && err == nil && "#"+u.Fragment != link // an empty destination or a bare anchor leads nowhere in a terminal
 	if validURL {
 		h := fnv.New32a()
 		if _, err := io.WriteString(h, link); err != nil {

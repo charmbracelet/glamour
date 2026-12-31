@@ -131,7 +131,7 @@ func (e *ImageElement) Render(w io.Writer, ctx RenderContext) error {
 	imageDisplayed, imageErr := e.displayImage(ctx, w, link)
 
 	style := ctx.options.Styles.ImageText
-	if e.TextOnly || imageDisplayed {
+	if e.TextOnly || len(e.URL) == 0 || imageDisplayed {
 		// No URL follows the text, so don't render its arrow.
 		style.Format = strings.TrimSuffix(style.Format, " →")
 	}
