@@ -443,12 +443,16 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 	case ast.KindCodeSpan:
 		n := node.(*ast.CodeSpan)
 		s := string(n.Text(source)) //nolint: staticcheck
-		return Element{
-			Renderer: &CodeSpanElement{
-				Text:  s,
-				Style: cascadeStyle(ctx.blockStack.Current().Style, ctx.options.Styles.Code, false).StylePrimitive,
-			},
+		span := CodeSpanElement{
+			Text:  s,
+			Style: cascadeStyle(ctx.blockStack.Current().Style, ctx.options.Styles.Code, false).StylePrimitive,
 		}
+		if language, ok := n.AttributeString("language"); ok {
+			if lang, ok := language.(string); ok {
+				return Element{Renderer: &highlightedSpan{CodeSpanElement: span, language: lang}}
+			}
+		}
+		return Element{Renderer: &span}
 
 	// Tables
 	case astext.KindTable:
