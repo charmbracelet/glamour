@@ -74,3 +74,30 @@ func TestHTMLBlocksWithoutOutputAddNoLines(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestHTMLBlockElementsBreakLines(t *testing.T) {
+	for in, want := range map[string]string{
+		"<p>one</p><p>two</p>":                                                         "one\ntwo",
+		"<div>one</div><div>two</div>":                                                 "one\ntwo",
+		"<h1>Title</h1><p>body</p>":                                                    "Title\nbody",
+		"<ul><li>one</li><li>two</li></ul>":                                            "one\ntwo",
+		"<dl><dt>Term</dt><dd>Def</dd></dl>":                                           "Term\nDef",
+		"<section><h2>Head</h2><p>Para</p></section>":                                  "Head\nPara",
+		"<div>\n<p>one</p>\n<p>two</p>\n</div>":                                        "one\ntwo",
+		"<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>":    "a b\nc d",
+		`<figure><img src="a.png" alt="pic"><figcaption>Caption</figcaption></figure>`: "Image: pic → a.png\nCaption",
+		"<p>only</p>": "only",
+	} {
+		out, _ := renderImage(t, Options{WordWrap: 60}, in)
+		var lines []string
+		for _, line := range strings.Split(xansi.Strip(out), "\n") {
+			// The document has a margin of two.
+			if line = strings.TrimPrefix(strings.TrimRight(line, " "), "  "); line != "" {
+				lines = append(lines, line)
+			}
+		}
+		if got := strings.Join(lines, "\n"); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}

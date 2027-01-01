@@ -18,9 +18,20 @@ import (
 // imagePolicy removes all HTML other than images.
 var imagePolicy = bluemonday.StrictPolicy().AllowAttrs("src", "alt").OnElements("img")
 
+// blockElements are the HTML elements that start on a new line. Their tags
+// are kept, without attributes, so that the text of two of them is not run
+// together when the tags themselves are dropped.
+var blockElements = []string{
+	"address", "article", "aside", "blockquote", "caption", "dd", "details",
+	"dialog", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer",
+	"form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "hr",
+	"legend", "li", "main", "menu", "nav", "ol", "p", "pre", "search",
+	"section", "summary", "table", "tbody", "tfoot", "thead", "tr", "ul",
+}
+
 // htmlPolicy keeps line breaks as well. Without attributes, which can contain a
 // tag or the end of one, they are easy to find.
-var htmlPolicy = bluemonday.StrictPolicy().AllowAttrs("src", "alt").OnElements("img").AllowElements("br")
+var htmlPolicy = bluemonday.StrictPolicy().AllowAttrs("src", "alt").OnElements("img").AllowElements(append([]string{"br", "td", "th"}, blockElements...)...)
 
 // htmlLineBreak matches a <br> tag along with the newlines next to it, as those
 // are kept in HTML blocks and would add empty lines.
@@ -36,15 +47,63 @@ type htmlElement struct {
 func (e *htmlElement) Render(w io.Writer, ctx RenderContext) error {
 	source := htmlLineBreak.ReplaceAllString(htmlPolicy.Sanitize(e.HTML), "\n")
 	z := html.NewTokenizer(strings.NewReader(strings.TrimSpace(source)))
+	// A block element only breaks the line between two pieces of content, so
+	// that the tags around a lone paragraph add no empty lines.
+	var written, pendingBreak, pendingSpace, atLineStart, afterSpace bool
 	for z.Next() != html.ErrorToken {
+		token := z.Token()
+		if token.Type != html.TextToken && token.Data != "img" {
+			// A table cell follows the one before it on the same line.
+			if token.Data == "td" || token.Data == "th" {
+				pendingSpace = true
+			} else {
+				pendingBreak = true
+			}
+			continue
+		}
 		var el ElementRenderer
 		// A token has its entities decoded, which can make a command.
-		if token := z.Token(); token.Type == html.TextToken {
-			el = &literalElement{Token: controls.Remove(token.Data), Style: e.Style}
+		if token.Type == html.TextToken {
+			data := token.Data
+			if !written && (pendingBreak || pendingSpace) {
+				// The whitespace after an opening block tag is not content.
+				data = strings.TrimLeft(data, " \t\r\n")
+			}
+			el = &literalElement{Token: controls.Remove(data), Style: e.Style}
 		} else {
 			el = htmlImage(ctx, token)
 		}
-		if err := el.Render(w, ctx); err != nil {
+		var b bytes.Buffer
+		if err := el.Render(&b, ctx); err != nil {
+			return fmt.Errorf("glamour: error rendering HTML: %w", err)
+		}
+		text := xansi.Strip(b.String())
+		if strings.TrimSpace(text) == "" {
+			// The whitespace between two block elements is the break itself.
+			if pendingBreak || pendingSpace {
+				continue
+			}
+		} else {
+			separator := ""
+			if written && !atLineStart {
+				switch {
+				case pendingBreak:
+					separator = "\n"
+				case pendingSpace && !afterSpace:
+					separator = " "
+				}
+			}
+			if _, err := io.WriteString(w, separator); err != nil {
+				return fmt.Errorf("glamour: error rendering HTML: %w", err)
+			}
+			pendingBreak, pendingSpace = false, false
+			written = true
+		}
+		if text != "" {
+			atLineStart = strings.HasSuffix(strings.TrimRight(text, " \t"), "\n")
+			afterSpace = strings.HasSuffix(text, " ") || strings.HasSuffix(text, "\t")
+		}
+		if _, err := b.WriteTo(w); err != nil {
 			return fmt.Errorf("glamour: error rendering HTML: %w", err)
 		}
 	}
