@@ -58,6 +58,16 @@ func endsBlock(node ast.Node, source []byte) bool {
 	return true
 }
 
+// isInsideHeading reports whether node is rendered within a heading.
+func isInsideHeading(node ast.Node) bool {
+	for n := node.Parent(); n != nil; n = n.Parent() {
+		if n.Kind() == ast.KindHeading {
+			return true
+		}
+	}
+	return false
+}
+
 // A lineBreakElement renders a <br> tag.
 type lineBreakElement struct{}
 
@@ -326,10 +336,11 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 
 		return Element{
 			Renderer: &LinkElement{
-				BaseURL:  ctx.options.BaseURL,
-				URL:      string(n.Destination),
-				Children: children,
-				SkipHref: isFooterLinks,
+				BaseURL:   ctx.options.BaseURL,
+				URL:       string(n.Destination),
+				Children:  children,
+				SkipHref:  isFooterLinks,
+				SkipStyle: isInsideHeading(node),
 			},
 		}
 	case ast.KindAutoLink:
@@ -357,17 +368,19 @@ func (tr *ANSIRenderer) NewElement(node ast.Node, source []byte) Element {
 			text := linkWithSuffix(newTableAutoLink(u), ctx.table.tableLinks)
 
 			renderer = &LinkElement{
-				Children: []ElementRenderer{&literalElement{Token: text}},
-				URL:      u,
-				SkipHref: true,
+				Children:  []ElementRenderer{&literalElement{Token: text}},
+				URL:       u,
+				SkipHref:  true,
+				SkipStyle: isInsideHeading(node),
 			}
 		} else {
 			isEmail := n.AutoLinkType == ast.AutoLinkEmail
 			renderer = &LinkElement{
-				Children: children,
-				URL:      u,
-				SkipText: !isEmail, // For non-email links, skip text (show only href)
-				SkipHref: isEmail,  // For email links, skip href (hide mailto: URL)
+				Children:  children,
+				URL:       u,
+				SkipText:  !isEmail, // For non-email links, skip text (show only href)
+				SkipHref:  isEmail,  // For email links, skip href (hide mailto: URL)
+				SkipStyle: isInsideHeading(node),
 			}
 		}
 		return Element{Renderer: renderer}
