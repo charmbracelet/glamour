@@ -69,6 +69,76 @@ func TestTermRenderer(t *testing.T) {
 	golden.RequireEqual(t, []byte(b))
 }
 
+func TestOrderedTaskList(t *testing.T) {
+	r, err := NewTermRenderer(WithStandardStyle("dark"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Render("3. [x] alpha\n4. plain\n5. [ ] beta\n\n- [x] gamma\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, line := range strings.Split(xansi.Strip(got), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	want := "3. [✓] alpha\n4. plain\n5. [ ] beta\n[✓] gamma"
+	if got := strings.Join(lines, "\n"); got != want {
+		t.Fatalf("rendered list = %q, want %q", got, want)
+	}
+}
+
+func TestHeadingMargins(t *testing.T) {
+	zero, one, two := uint(0), uint(1), uint(2)
+	style := ansi.StyleConfig{
+		Heading: ansi.StyleBlock{Margin: &two},
+		H1:      ansi.StyleBlock{Margin: &one},
+		H2:      ansi.StyleBlock{Margin: &zero},
+	}
+	r, err := NewTermRenderer(WithStyles(style), WithWordWrap(20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		input string
+		want  string
+	}{
+		{"# title", " title"},
+		{"## title", "title"},
+		{"### title", "  title"},
+	} {
+		out, err := r.Render(tc.input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimRight(out, " \n"); got != tc.want {
+			t.Errorf("rendering %q: got %q, want %q", tc.input, got, tc.want)
+		}
+	}
+}
+
+func TestReferenceDefinitionsDoNotAddLeadingBreak(t *testing.T) {
+	r, err := NewTermRenderer(WithStandardStyle(styles.DarkStyle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []string{"# Hello", "Hello"} {
+		want, err := r.Render(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.Render("[unused]: https://example.com\n\n" + in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%q after a definition = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestWithEmoji(t *testing.T) {
 	r, err := NewTermRenderer(
 		WithEmoji(),
@@ -88,6 +158,50 @@ func TestWithEmoji(t *testing.T) {
 
 	if td != b {
 		t.Errorf("Rendered output doesn't match!\nExpected: `\n%s`\nGot: `\n%s`\n", td, b)
+	}
+}
+
+func TestModuleVersionsAreNotEmailLinks(t *testing.T) {
+	r, err := NewTermRenderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, input := range []string{
+		"golang.org/x/net@v0.0.0-20210326060303-6b1517762897",
+		"apk-mitm@1.1.0",
+		"u@foo.com-",
+		"u@..com",
+		"u@foo",
+	} {
+		output, err := r.Render(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(output, "mailto:") {
+			t.Errorf("%q was rendered as an email link: %q", input, output)
+		}
+	}
+
+	output, err := r.Render("user@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output, "mailto:user@example.com") {
+		t.Errorf("ordinary email was not rendered as an email link: %q", output)
+	}
+}
+
+func BenchmarkLongLine(b *testing.B) {
+	r, err := NewTermRenderer()
+	if err != nil {
+		b.Fatal(err)
+	}
+	line := strings.Repeat("word ", 8000)
+	for b.Loop() {
+		if _, err := r.Render(line); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
@@ -112,6 +226,47 @@ func TestWithPreservedNewLines(t *testing.T) {
 	golden.RequireEqual(t, []byte(b))
 }
 
+func TestListItemSoftLineBreaks(t *testing.T) {
+	const in = "1. alpha beta gamma\n   delta epsilon zeta\n2. second item here with\n   a continuation line\n\n" +
+		"- bullet item alpha beta\n  gamma delta epsilon\n"
+
+	render := func(opts ...TermRendererOption) string {
+		t.Helper()
+		opts = append([]TermRendererOption{WithStandardStyle(styles.NoTTYStyle), WithWordWrap(100)}, opts...)
+		r, err := NewTermRenderer(opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := r.Render(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(out, "\n")
+		for i, l := range lines {
+			lines[i] = strings.TrimSpace(l)
+		}
+		return strings.Join(lines, "\n")
+	}
+
+	out := render()
+	for _, want := range []string{
+		"1. alpha beta gamma delta epsilon zeta",
+		"2. second item here with a continuation line",
+		"• bullet item alpha beta gamma delta epsilon",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("soft line break not reflowed, missing %q in:\n%s", want, out)
+		}
+	}
+
+	out = render(WithPreservedNewLines())
+	for _, want := range []string{"1. alpha beta gamma\n", "• bullet item alpha beta\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("newline not preserved, missing %q in:\n%s", want, out)
+		}
+	}
+}
+
 func TestStyles(t *testing.T) {
 	_, err := NewTermRenderer()
 	if err != nil {
@@ -130,6 +285,38 @@ func TestStyles(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestBlockQuoteMargin(t *testing.T) {
+	token := "| "
+	for _, tc := range []struct {
+		name   string
+		margin uint
+		indent uint
+		prefix string
+	}{
+		{"margin and indent", 2, 1, "  | "},
+		{"margin only", 2, 0, "  "},
+		{"indent only", 0, 1, "| "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := NewTermRenderer(WithStyles(ansi.StyleConfig{
+				BlockQuote: ansi.StyleBlock{Margin: &tc.margin, Indent: &tc.indent, IndentToken: &token},
+			}), WithPreservedNewLines())
+			if err != nil {
+				t.Fatal(err)
+			}
+			output, err := r.Render("> first\n> second")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, word := range []string{"first", "second"} {
+				if !strings.Contains("\n"+output, "\n"+tc.prefix+word) {
+					t.Errorf("expected a line starting with %q in %q", tc.prefix+word, output)
+				}
+			}
+		})
 	}
 }
 
@@ -345,6 +532,138 @@ func TestTableWidthIndentMargin(t *testing.T) {
 	}
 }
 
+func TestTableLinkEmoji(t *testing.T) {
+	tests := []struct {
+		name  string
+		label string
+		emoji bool
+		want  string
+	}{
+		{name: "emoji only", label: ":rocket:", emoji: true, want: "🚀"},
+		{name: "text and emoji", label: "Deploy :rocket:", emoji: true, want: "Deploy 🚀"},
+		{name: "emphasis", label: "*Deploy :rocket:*", emoji: true, want: "Deploy 🚀"},
+		{name: "emoji disabled", label: ":rocket:", want: ":rocket:"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var opts []TermRendererOption
+			if tc.emoji {
+				opts = append(opts, WithEmoji())
+			}
+			r, err := NewTermRenderer(opts...)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			md := fmt.Sprintf("| Status |\n| --- |\n| [%s](https://example.com) |", tc.label)
+			got, err := r.Render(md)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for _, want := range []string{tc.want + "[1]", "[1]: " + tc.want} {
+				if !strings.Contains(got, want) {
+					t.Errorf("expected %q in rendered table, got:\n%s", want, got)
+				}
+			}
+		})
+	}
+}
+
+func TestTableImageEmoji(t *testing.T) {
+	r, err := NewTermRenderer(WithEmoji())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Render("| Status |\n| --- |\n| ![Deploy :rocket:](https://example.com/i.png) |")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(got, "Deploy 🚀"); n != 2 {
+		t.Errorf("expected the emoji in the cell and below the table, got:\n%s", got)
+	}
+}
+
+func TestTableCellCodeSpanBackslashes(t *testing.T) {
+	// A code span keeps its backslashes, inside a table cell as well as
+	// outside of one.
+	markdown := "| Name | Code |\n" +
+		"| ---- | ---- |\n" +
+		"| two  | `\\\\` |\n" +
+		"| four | `\\\\\\\\` |\n"
+
+	renderer, err := NewTermRenderer(
+		WithStyles(styles.NoTTYStyleConfig),
+		WithWordWrap(80),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := renderer.Render(markdown)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]string{
+		"two":  `\\`,
+		"four": `\\\\`,
+	}
+	for _, line := range strings.Split(result, "\n") {
+		name, code, ok := strings.Cut(line, "|")
+		if !ok {
+			continue
+		}
+		name = strings.TrimSpace(name)
+		if w, ok := want[name]; ok {
+			if got := strings.TrimSpace(code); got != w {
+				t.Errorf("row %q: expected code cell %q, got %q", name, w, got)
+			}
+			delete(want, name)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("rows %v not found in output:\n%s", want, result)
+	}
+}
+
+func TestEmphasisDelimiters(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"**see [docs](https://example.com) now**", "**see docs https://example.com now**"},
+		{"*[guide](#next)*", "*guide*"},
+		{"**<br>**", ""},
+	} {
+		out, err := Render(tc.input, styles.NoTTYStyle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(xansi.Strip(out)); got != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.input, got, tc.want)
+		}
+	}
+}
+
+// The delimiters look the same around plain text and around several elements.
+func TestEmphasisDelimiterStyles(t *testing.T) {
+	const style = `{"text":{"color":"99"},"strong":{"block_prefix":"[","prefix":"S","suffix":"E","block_suffix":"]","bold":true}}`
+	r, err := NewTermRenderer(WithStylesFromJSONBytes([]byte(style)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []string{"**plain**", "**a [l](u) b**"} {
+		out, err := r.Render(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"\x1b[1m[", "\x1b[38;5;99;1mS", "\x1b[1m]"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%q: expected %q in %q", in, want, out)
+			}
+		}
+	}
+}
+
 func TestWithHyperlinkModeInline(t *testing.T) {
 	r, err := NewTermRenderer(
 		WithHyperlinkMode(ansi.HyperlinkModeInline),
@@ -416,6 +735,77 @@ func TestWithHyperlinkModeAuto(t *testing.T) {
 	// the URL should be printed as text after the link text
 	if !strings.Contains(b, "click here") || !strings.Contains(b, "https://charm.land") {
 		t.Errorf("expected link text and URL in output, got: %q", b)
+	}
+}
+
+func TestTableFooterLinksWithBaseURL(t *testing.T) {
+	tests := []struct {
+		name, base, link, image, wantLink, wantImage string
+		inline                                       bool
+	}{
+		{
+			name: "relative", base: "https://docs.example/guide/",
+			link: "page.md", image: "figure.png",
+			wantLink: "https://docs.example/guide/page.md", wantImage: "https://docs.example/guide/figure.png",
+		},
+		{
+			name: "root relative", base: "https://docs.example",
+			link: "/page.md", image: "/figure.png",
+			wantLink: "https://docs.example/page.md", wantImage: "https://docs.example/figure.png",
+		},
+		{
+			name: "absolute", base: "https://docs.example/guide/",
+			link: "https://other.example/page.md", image: "https://other.example/figure.png",
+			wantLink: "https://other.example/page.md", wantImage: "https://other.example/figure.png",
+		},
+		{
+			name: "fragment", base: "https://docs.example/guide/",
+			link: "#section", image: "#diagram",
+			wantLink: "https://docs.example/guide/#section", wantImage: "https://docs.example/guide/#diagram",
+		},
+		{
+			name: "no base", link: "page.md", image: "figure.png",
+			wantLink: "page.md", wantImage: "figure.png",
+		},
+		{
+			name: "inline", base: "https://docs.example/guide/", inline: true,
+			link: "page.md", image: "figure.png",
+			wantLink: "https://docs.example/guide/page.md", wantImage: "https://docs.example/guide/figure.png",
+		},
+		{
+			name: "absolute opaque", base: "https://docs.example/guide/",
+			link: "mailto:reader@example.com", image: "https://other.example/figure.png",
+			wantLink: "mailto:reader@example.com", wantImage: "https://other.example/figure.png",
+		},
+	}
+	osc := regexp.MustCompile("\x1b\\]8;[^;]*;([^\x1b\a]*)")
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := NewTermRenderer(WithStandardStyle(styles.NoTTYStyle), WithWordWrap(160), WithBaseURL(tc.base), WithInlineTableLinks(tc.inline))
+			if err != nil {
+				t.Fatal(err)
+			}
+			markdown := fmt.Sprintf("| links |\n| --- |\n| [guide](%s) ![diagram](%s) |\n", tc.link, tc.image)
+			out, err := r.Render(markdown)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plain := xansi.Strip(out)
+			for _, want := range []string{tc.wantLink, tc.wantImage} {
+				if !strings.Contains(plain, want) {
+					t.Errorf("visible URL %q missing from %q", want, plain)
+				}
+				count := 0
+				for _, match := range osc.FindAllStringSubmatch(out, -1) {
+					if match[1] == want {
+						count++
+					}
+				}
+				if count != 2 {
+					t.Errorf("URL %q has %d OSC 8 targets, want 2 (cell and footer, or inline text and URL)", want, count)
+				}
+			}
+		})
 	}
 }
 
@@ -493,4 +883,30 @@ func TestWithChromaFormatterCustom(t *testing.T) {
 	}
 
 	golden.RequireEqual(t, []byte(b))
+}
+
+func TestTableEmailAutoLinks(t *testing.T) {
+	r, err := NewTermRenderer(WithStandardStyle(styles.AsciiStyle), WithWordWrap(60))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, link := range map[string]string{
+		"bare":   "jane@example.com",
+		"angled": "<jane@example.com>",
+		"mailto": "<mailto:jane@example.com>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := r.Render("| Contact |\n|---|\n| " + link + " |\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = xansi.Strip(out)
+			for _, want := range []string{" jane@example.com[1]", "[1]: jane@example.com mailto:jane@example.com"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("missing %q in:\n%s", want, out)
+				}
+			}
+		})
+	}
 }

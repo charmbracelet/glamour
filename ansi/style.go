@@ -240,12 +240,12 @@ func cascadeStyle(parent StyleBlock, child StyleBlock, toBlock bool) StyleBlock 
 	s.StylePrimitive = cascadeStylePrimitive(parent.StylePrimitive, child.StylePrimitive, toBlock)
 
 	if toBlock {
-		s.Indent = parent.Indent
-		s.Margin = parent.Margin
-	}
-
-	if child.Indent != nil {
-		s.Indent = child.Indent
+		if s.Indent == nil {
+			s.Indent = parent.Indent
+		}
+		if s.Margin == nil {
+			s.Margin = parent.Margin
+		}
 	}
 
 	return s

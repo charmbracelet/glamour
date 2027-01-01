@@ -2,9 +2,10 @@ package ansi
 
 import (
 	"fmt"
-	"html"
 	"io"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/microcosm-cc/bluemonday"
 )
@@ -26,16 +27,36 @@ type RenderContext struct {
 	// commands that must be written to the terminal before the rendered
 	// document is displayed. These are not part of the rendered document and
 	// must be retrieved via [ANSIRenderer.GraphicsCommands] after rendering.
-	graphicsCommands *[]string
+	graphicsCommands *graphicsCommands
+}
+
+// graphicsCommands collects the commands of all renders of a renderer, which
+// can run at the same time.
+type graphicsCommands struct {
+	mu       sync.Mutex
+	commands []string
+}
+
+func (g *graphicsCommands) add(commands []string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.commands = append(g.commands, commands...)
+}
+
+func (g *graphicsCommands) all() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clip(g.commands) // Appending to it must not write to ours.
 }
 
 // NewRenderContext returns a new RenderContext.
 func NewRenderContext(options Options) RenderContext {
-	if options.caches == nil {
-		// Each renderer gets its own set of image caches, which live and
-		// die with it: applications that render new documents with new
-		// renderers release the cached images along with them.
-		options.caches = newImageCaches()
+	if options.ImageCache == nil {
+		// Unless one is shared, each renderer gets its own image cache,
+		// which lives and dies with it: applications that render new
+		// documents with new renderers release the cached images along
+		// with them.
+		options.ImageCache = &ImageCache{private: true}
 	}
 	return RenderContext{
 		options:          options,
@@ -43,15 +64,17 @@ func NewRenderContext(options Options) RenderContext {
 		table:            &TableElement{},
 		stripper:         bluemonday.StrictPolicy(),
 		pendingImages:    &[]string{},
-		graphicsCommands: &[]string{},
+		graphicsCommands: &graphicsCommands{commands: []string{}},
 	}
 }
 
-// imageCachesOf returns the renderer's image caches. It is nil only when a
-// RenderContext was constructed directly instead of via NewRenderContext;
-// the cache methods are nil-safe, so images are simply not cached then.
-func (ctx RenderContext) imageCachesOf() *imageCaches {
-	return ctx.options.caches
+// forRender returns a copy of the context with state of its own for a render.
+// The image cache and the graphics commands stay shared.
+func (ctx RenderContext) forRender() RenderContext {
+	ctx.blockStack = &BlockStack{}
+	ctx.table = &TableElement{}
+	ctx.pendingImages = &[]string{}
+	return ctx
 }
 
 // SanitizeHTML sanitizes HTML content.
@@ -61,7 +84,7 @@ func (ctx RenderContext) SanitizeHTML(s string, trimSpaces bool) string {
 		s = strings.TrimSpace(s)
 	}
 
-	return html.UnescapeString(s)
+	return unescapeEntities(s)
 }
 
 // flushPendingImages writes any pending graphics protocol sequences to w.

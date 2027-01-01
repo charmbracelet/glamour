@@ -3,6 +3,7 @@ package ansi
 import (
 	"fmt"
 	"io"
+	"strings"
 )
 
 // A EmphasisElement is used to render emphasis.
@@ -31,7 +32,40 @@ func (e *EmphasisElement) StyleOverrideRender(w io.Writer, ctx RenderContext, st
 }
 
 func (e *EmphasisElement) doRender(w io.Writer, ctx RenderContext, style StylePrimitive) error {
+	if style.BlockPrefix == "" && style.Prefix == "" && style.Suffix == "" && style.BlockSuffix == "" {
+		return e.renderChildren(w, ctx, style)
+	}
+	// A single child that accepts the style already renders its delimiters.
+	if len(e.Children) == 1 {
+		if _, ok := e.Children[0].(StyleOverriderElementRenderer); ok {
+			return e.renderChildren(w, ctx, style)
+		}
+	}
+
+	// Wrap the rendered span once, unless all its content was omitted (e.g. inline HTML).
+	childStyle := style
+	childStyle.BlockPrefix, childStyle.BlockSuffix = "", ""
+	childStyle.Prefix, childStyle.Suffix = "", ""
+	var content strings.Builder
+	if err := e.renderChildren(&content, ctx, childStyle); err != nil || content.Len() == 0 {
+		return err
+	}
+	// The styles that BaseElement gives the delimiters of plain text.
+	base := cascadeStylePrimitives(ctx.blockStack.Current().Style.StylePrimitive, style)
+	effective := cascadeStylePrimitives(ctx.blockStack.With(ctx.options.Styles.Text), style)
+	_, err := fmt.Fprint(w, styleText(base, style.BlockPrefix), styleText(effective, style.Prefix),
+		content.String(), styleText(effective, style.Suffix), styleText(base, style.BlockSuffix))
+	if err != nil {
+		return fmt.Errorf("glamour: error writing emphasis: %w", err)
+	}
+	return nil
+}
+
+func (e *EmphasisElement) renderChildren(w io.Writer, ctx RenderContext, style StylePrimitive) error {
 	for _, child := range e.Children {
+		if child == nil {
+			continue
+		}
 		if r, ok := child.(StyleOverriderElementRenderer); ok {
 			if err := r.StyleOverrideRender(w, ctx, style); err != nil {
 				return fmt.Errorf("glamour: error rendering with style: %w", err)

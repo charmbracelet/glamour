@@ -20,6 +20,14 @@ type MarginWriter struct {
 // NewMarginWriter returns a new MarginWriter.
 func NewMarginWriter(ctx RenderContext, w io.Writer, rules StyleBlock) *MarginWriter {
 	bs := ctx.blockStack
+	pw := NewPaddingWriter(w, int(bs.Width(ctx)), nil)
+	pw.style, pw.depth = rules.StylePrimitive, bs.depth()
+	return &MarginWriter{iw: newIndentRunWriter(pw, w, blockIndent(ctx, rules))}
+}
+
+// blockIndent returns what comes before each line of the current block.
+func blockIndent(ctx RenderContext, rules StyleBlock) string {
+	bs := ctx.blockStack
 
 	var indentation uint
 	var margin uint
@@ -30,21 +38,20 @@ func NewMarginWriter(ctx RenderContext, w io.Writer, rules StyleBlock) *MarginWr
 		margin = *rules.Margin
 	}
 
-	pw := NewPaddingWriter(w, int(bs.Width(ctx)), nil)
-	pw.style, pw.depth = rules.StylePrimitive, bs.Len()
-
 	parent := bs.Parent().Style.StylePrimitive
-	n := int(indentation + margin)
+	marginWidth := int(margin)
+	indentWidth := int(indentation)
 	if ctx.options.WordWrap > 0 && bs.Width(ctx) == 0 {
 		// There is no room left. Every enclosing block would wrap this line
 		// again, which takes very long when there are many.
-		n = 0
+		marginWidth = 0
+		indentWidth = 0
 	}
-	indent := styledBlanks(parent, n, bs.Len())
 	if rules.IndentToken != nil {
-		indent = strings.Repeat(styleText(parent, *rules.IndentToken), n)
+		return styledBlanks(parent, marginWidth, bs.depth()) +
+			strings.Repeat(styleText(parent, *rules.IndentToken), indentWidth)
 	}
-	return &MarginWriter{iw: newIndentRunWriter(pw, w, indent)}
+	return styledBlanks(parent, indentWidth+marginWidth, bs.depth())
 }
 
 // styledBlanks styles n blanks as one run, as styling each multiplies the size

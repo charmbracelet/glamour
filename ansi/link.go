@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"io"
 	"net/url"
+	"strings"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -55,6 +56,9 @@ func (e *LinkElement) renderTextPart(w io.Writer, ctx RenderContext, inline bool
 	}
 
 	for _, child := range e.Children {
+		if child == nil {
+			continue
+		}
 		if r, ok := child.(StyleOverriderElementRenderer); ok { //nolint:nestif
 			var b bytes.Buffer
 			if err := r.StyleOverrideRender(&b, ctx, style); err != nil {
@@ -71,7 +75,8 @@ func (e *LinkElement) renderTextPart(w io.Writer, ctx RenderContext, inline bool
 				return fmt.Errorf("glamour: error rendering: %w", err)
 			}
 			token := e.hyperlink + b.String() + e.resetHyperlink
-			el := &BaseElement{
+			// It is rendered already, so its backslashes are not escapes.
+			el := &literalElement{
 				Token: token,
 				Style: style,
 			}
@@ -84,23 +89,21 @@ func (e *LinkElement) renderTextPart(w io.Writer, ctx RenderContext, inline bool
 }
 
 func (e *LinkElement) renderHrefPart(w io.Writer, ctx RenderContext, link string) error {
+	if !e.validURL && strings.HasPrefix(link, "#") {
+		return nil // An anchor leads nowhere in a terminal.
+	}
+
 	prefix := ""
 	if !e.SkipText {
 		prefix = " "
 	}
-
-	if e.validURL {
-		token := e.hyperlink + link + e.resetHyperlink
-		el := &BaseElement{
-			Token:  token,
-			Prefix: prefix,
-			Style:  ctx.options.Styles.Link,
-		}
-		if err := el.Render(w, ctx); err != nil {
-			return err
-		}
+	// A URL that cannot be parsed is shown without a hyperlink.
+	el := &BaseElement{
+		Token:  e.hyperlink + link + e.resetHyperlink,
+		Prefix: prefix,
+		Style:  ctx.options.Styles.Link,
 	}
-	return nil
+	return el.Render(w, ctx)
 }
 
 // makeHyperlink takes a URL and returns an OSC 8 hyperlink token.
