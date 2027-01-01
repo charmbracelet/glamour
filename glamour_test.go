@@ -512,8 +512,8 @@ func TestTableCellCodeSpanBackslashes(t *testing.T) {
 	}
 
 	want := map[string]string{
-		"two":  `\\`,
-		"four": `\\\\`,
+		"two":  "`\\\\`",
+		"four": "`\\\\\\\\`",
 	}
 	for _, line := range strings.Split(result, "\n") {
 		name, code, ok := strings.Cut(line, "|")
@@ -530,6 +530,40 @@ func TestTableCellCodeSpanBackslashes(t *testing.T) {
 	}
 	if len(want) > 0 {
 		t.Errorf("rows %v not found in output:\n%s", want, result)
+	}
+}
+
+func TestCodeSpanDelimiters(t *testing.T) {
+	const text = "This is code: `hello`"
+	const table = "| Header 1 | Header 2 |\n| --- | --- |\n| " + text + " | This is not code |"
+	for _, in := range []string{text, table} {
+		out, err := Render(in, styles.AsciiStyle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out, text) {
+			t.Errorf("%q: expected %q in %q", in, text, out)
+		}
+	}
+}
+
+func TestCodeSpanDelimiterStyles(t *testing.T) {
+	const style = `{"document":{"color":"99"},"code":{"block_prefix":"[","prefix":"(","suffix":")","block_suffix":"]","color":"52"}}`
+	r, err := NewTermRenderer(WithStylesFromJSONBytes([]byte(style)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.Render("`hello`")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.TrimSpace(xansi.Strip(out)), "[(hello)]"; got != want {
+		t.Errorf("expected %q, got %q", want, got)
+	}
+	for _, want := range []string{"\x1b[38;5;99m[", "\x1b[38;5;52m(hello)", "\x1b[38;5;99m]"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q in %q", want, out)
+		}
 	}
 }
 
