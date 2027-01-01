@@ -35,9 +35,12 @@ func (e *EmphasisElement) doRender(w io.Writer, ctx RenderContext, style StylePr
 	if style.BlockPrefix == "" && style.Prefix == "" && style.Suffix == "" && style.BlockSuffix == "" {
 		return e.renderChildren(w, ctx, style)
 	}
-	// A single child that accepts the style already renders its delimiters.
+	// A single leaf child that accepts the style already renders its delimiters,
+	// whereas nested emphasis has its own delimiters that cascading would overwrite.
 	if len(e.Children) == 1 {
-		if _, ok := e.Children[0].(StyleOverriderElementRenderer); ok {
+		switch e.Children[0].(type) {
+		case *EmphasisElement:
+		case StyleOverriderElementRenderer:
 			return e.renderChildren(w, ctx, style)
 		}
 	}
