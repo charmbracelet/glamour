@@ -93,6 +93,7 @@ func NewTermRenderer(options ...TermRendererOption) (*TermRenderer, error) {
 			goldmark.WithParserOptions(
 				parser.WithAutoHeadingID(),
 				parser.WithASTTransformers(
+					util.Prioritized(codeSpanLanguages{}, highPriority-1),
 					util.Prioritized(scpAddresses{}, highPriority),
 					// It joins text that scpAddresses has to see first.
 					util.Prioritized(splitCommands{}, highPriority+1),

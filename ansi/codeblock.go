@@ -80,6 +80,43 @@ func (e *CodeBlockElement) Render(w io.Writer, ctx RenderContext) error {
 		formatter = ctx.options.ChromaFormatter
 	}
 
+	style, err := syntaxStyle(rules)
+	if err != nil {
+		return err
+	}
+
+	var code strings.Builder
+	if style != nil {
+		_, _ = renderText(&code, bs.Current().Style.StylePrimitive, rules.BlockPrefix)
+		if err := highlight(&code, e.Code, e.Language, formatter, style); err != nil {
+			return fmt.Errorf("glamour: error highlighting code: %w", err)
+		}
+		_, _ = renderText(&code, bs.Current().Style.StylePrimitive, rules.BlockSuffix)
+	} else {
+		// fallback rendering
+		el := &literalElement{
+			Token: e.Code,
+			Style: rules.StylePrimitive,
+		}
+		if err := el.Render(&code, ctx); err != nil {
+			return err
+		}
+	}
+
+	indent := int(indentation + margin)
+	if item := bs.Current(); item.item {
+		// The text of the item is indented by the width of its marker.
+		indent = max(0, indent-int(*item.Style.Indent))
+	}
+	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, indent, bs.depth()))
+	defer iw.Close() //nolint:errcheck
+	if _, err := io.WriteString(iw, wrapCode(code.String(), int(bs.Width(ctx))-indent)); err != nil {
+		return fmt.Errorf("glamour: error writing code: %w", err)
+	}
+	return nil
+}
+
+func syntaxStyle(rules StyleCodeBlock) (*chroma.Style, error) {
 	var style *chroma.Style
 	if rules.Chroma != nil {
 		// Build the style for this render. Registering it under a fixed
@@ -120,41 +157,13 @@ func (e *CodeBlockElement) Render(w io.Writer, ctx RenderContext) error {
 				chroma.Background:          chromaStyle(rules.Chroma.Background),
 			})
 		if err != nil {
-			return fmt.Errorf("glamour: error building chroma style: %w", err)
+			return nil, fmt.Errorf("glamour: error building chroma style: %w", err)
 		}
 	} else if len(rules.Theme) > 0 {
 		style = styles.Get(rules.Theme)
 	}
 
-	var code strings.Builder
-	if style != nil {
-		_, _ = renderText(&code, bs.Current().Style.StylePrimitive, rules.BlockPrefix)
-		if err := highlight(&code, e.Code, e.Language, formatter, style); err != nil {
-			return fmt.Errorf("glamour: error highlighting code: %w", err)
-		}
-		_, _ = renderText(&code, bs.Current().Style.StylePrimitive, rules.BlockSuffix)
-	} else {
-		// fallback rendering
-		el := &literalElement{
-			Token: e.Code,
-			Style: rules.StylePrimitive,
-		}
-		if err := el.Render(&code, ctx); err != nil {
-			return err
-		}
-	}
-
-	indent := int(indentation + margin)
-	if item := bs.Current(); item.item {
-		// The text of the item is indented by the width of its marker.
-		indent = max(0, indent-int(*item.Style.Indent))
-	}
-	iw := newIndentRunWriter(w, w, styledBlanks(bs.Current().Style.StylePrimitive, indent, bs.depth()))
-	defer iw.Close() //nolint:errcheck
-	if _, err := io.WriteString(iw, wrapCode(code.String(), int(bs.Width(ctx))-indent)); err != nil {
-		return fmt.Errorf("glamour: error writing code: %w", err)
-	}
-	return nil
+	return style, nil
 }
 
 // wrapCode wraps lines wider than width, so that the enclosing block does not

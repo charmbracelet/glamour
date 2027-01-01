@@ -815,3 +815,21 @@ func TestTableEmailAutoLinks(t *testing.T) {
 		})
 	}
 }
+
+func TestInlineCodeLanguage(t *testing.T) {
+	r, err := NewTermRenderer(WithStandardStyle(styles.DarkStyle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := r.Render("before `var x = 1` after")
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked, err := r.Render("before `var x = 1`{.go} after")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if marked == plain || xansi.Strip(marked) != xansi.Strip(plain) {
+		t.Fatalf("expected only highlighting to change: plain %q marked %q", plain, marked)
+	}
+}
