@@ -49,6 +49,7 @@ type TermRenderer struct {
 	buf         bytes.Buffer
 	renderBuf   bytes.Buffer
 	ansi        *ansi.ANSIRenderer
+	footnotes   bool
 }
 
 // Render initializes a new TermRenderer and renders a markdown with a specific
@@ -244,6 +245,23 @@ func WithPreservedNewLines() TermRendererOption {
 func WithHyperlinkMode(mode ansi.HyperlinkMode) TermRendererOption {
 	return func(tr *TermRenderer) error {
 		tr.ansiOptions.HyperlinkMode = mode
+		return nil
+	}
+}
+
+// WithFootnotes renders Markdown footnote references as numbered markers and
+// collects their definitions at the end of the document in reference order.
+// Without this option, [^label] can be an ordinary reference link.
+func WithFootnotes() TermRendererOption {
+	return func(tr *TermRenderer) error {
+		if tr.footnotes {
+			return nil
+		}
+		tr.footnotes = true
+		extension.Footnote.Extend(tr.md)
+		tr.md.Parser().AddOptions(parser.WithASTTransformers(
+			util.Prioritized(footnoteTransformer{}, highPriority),
+		))
 		return nil
 	}
 }

@@ -60,6 +60,20 @@ out, err := r.Render(in)
 fmt.Print(out)
 ```
 
+### Footnotes
+
+Use `glamour.WithFootnotes()` to number notes in the order they are first
+referenced and collect them at the end of the document. Repeated references
+share the same number.
+
+```go
+r, _ := glamour.NewTermRenderer(glamour.WithFootnotes())
+out, err := r.Render("Read this[^tip].\n\n[^tip]: Details")
+```
+
+Without this option, `[^tip]: Details` remains a Markdown reference link
+definition, so `WithBaseURL` can resolve `Details` as a relative URL.
+
 ### Color Downsampling
 
 Since the renderer is designed to be "pure" and always produce the same output

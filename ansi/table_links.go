@@ -219,6 +219,8 @@ func nodeContent(node ast.Node, source []byte) ([]byte, error) {
 				continue
 			}
 			switch nn := n.(type) {
+			case *ast.String:
+				builder.Write(nn.Value)
 			case *ast.Text:
 				text := nn.Segment.Value(source)
 				if node.Kind() != ast.KindCodeSpan {
