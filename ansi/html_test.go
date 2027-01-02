@@ -1,7 +1,11 @@
 package ansi
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	xansi "github.com/charmbracelet/x/ansi"
@@ -72,5 +76,128 @@ func TestHTMLBlocksWithoutOutputAddNoLines(t *testing.T) {
 	got, _ := renderImage(t, Options{WordWrap: 60}, "<div>a</div>\n\n<!-- c -->\n\n<div></div>\n\n<div>b</div>\n\n<!-- d -->")
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+func TestHTMLImagesUseImageRenderer(t *testing.T) {
+	empty := ""
+	options := Options{
+		WordWrap:                 200,
+		ImageProtocol:            ImageProtocolKitty,
+		RemoteImageNotLoadedNote: &empty,
+	}
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "html block",
+			in:   `<p><img src="https://example.com/a.png" alt="preview"></p>`,
+			want: "Image: preview → https://example.com/a.png",
+		},
+		{
+			name: "inline raw html",
+			in:   `before <img src="https://example.com/a.png" alt="preview"> after`,
+			want: "before Image: preview → https://example.com/a.png after",
+		},
+		{
+			name: "extra attributes and self-closing tag",
+			in:   `<IMG alt="preview" src="https://example.com/a.png" width="600" height="200" />`,
+			want: "Image: preview → https://example.com/a.png",
+		},
+		{
+			name: "multiple images",
+			in:   `<p><img src="https://example.com/a.png" alt="one"><img src="https://example.com/b.png" alt="two"></p>`,
+			want: "Image: one → https://example.com/a.png Image: two → https://example.com/b.png",
+		},
+		{
+			name: "entities",
+			in:   `<img src="https://example.com/a.png?x=1&amp;y=2" alt="a &lt; b">`,
+			want: "Image: a < b → https://example.com/a.png?x=1&y=2",
+		},
+		{
+			name: "other tags",
+			in:   `<div>text</div>`,
+			want: "text",
+		},
+		{
+			name: "line break",
+			in:   `<br>`,
+			want: "",
+		},
+		{
+			name: "image without src",
+			in:   `<img alt="no src">`,
+			want: "Image: no src",
+		},
+		{
+			name: "empty image tag",
+			in:   `<img>`,
+			want: "",
+		},
+		{
+			name: "comment",
+			in:   `<!-- <img src="https://example.com/a.png"> -->`,
+			want: "",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			out, _ := renderImage(t, options, tc.in)
+			if got := strings.Join(strings.Fields(visibleText(out)), " "); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestHTMLImageDisplayed(t *testing.T) {
+	imgPath, err := filepath.Abs(filepath.Join("testdata", "TestImageProtocol", "test.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := renderImage(t, Options{
+		WordWrap:      80,
+		ImageProtocol: ImageProtocolKitty,
+	}, `<img src="`+imgPath+`" alt="preview" width="600" height="300">`)
+
+	if !strings.Contains(out, "\x1b_G") {
+		t.Errorf("expected kitty graphics sequence, got: %q", out)
+	}
+	text := visibleText(out)
+	if !strings.Contains(text, "preview") {
+		t.Errorf("expected alt text, got: %q", text)
+	}
+	if strings.Contains(text, imgPath) {
+		t.Errorf("expected no URL next to the displayed image, got: %q", text)
+	}
+}
+
+func TestHTMLRemoteImageDisabled(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+	}))
+	defer srv.Close()
+
+	imgURL := srv.URL + "/img.png"
+	out, _ := renderImage(t, Options{
+		WordWrap:      80,
+		ImageProtocol: ImageProtocolKitty,
+	}, `<img src="`+imgURL+`" alt="remote">`)
+
+	if requests.Load() != 0 {
+		t.Errorf("expected no requests with remote images disabled, got %d", requests.Load())
+	}
+	if strings.Contains(out, "\x1b_G") {
+		t.Errorf("expected remote image to be skipped, got: %q", out)
+	}
+	text := strings.Join(strings.Fields(visibleText(out)), " ")
+	if !strings.Contains(text, imgURL) {
+		t.Errorf("expected the image URL to render, got: %q", text)
+	}
+	if !strings.Contains(text, "not loaded: remote image loading is disabled") {
+		t.Errorf("expected the default not-loaded note, got: %q", text)
 	}
 }
