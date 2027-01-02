@@ -79,7 +79,7 @@ func (e *TableElement) printTableLinks(ctx RenderContext) {
 
 	renderLinkHref := func(link tableLink, linkText string) {
 		href := resolveRelativeURL(ctx.options.BaseURL, link.href)
-		hyperlink, resetHyperlink, _ := makeHyperlink(href)
+		hyperlink, resetHyperlink, _ := ctx.makeHyperlink(href)
 
 		style := ctx.options.Styles.Link
 		if link.linkType == linkTypeImage {

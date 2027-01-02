@@ -58,3 +58,18 @@ func TestURLsThatCannotBeParsedIgnoreTheBaseURL(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestHyperlinkIDsAreLocalToEachRender(t *testing.T) {
+	ctx := NewRenderContext(Options{})
+	const target = "https://example.com"
+	first, _, _ := ctx.makeHyperlink(target)
+	other := ctx.forRender()
+	restarted, _, _ := other.makeHyperlink(target)
+	if first != restarted {
+		t.Fatalf("first hyperlink of a new render = %q, want %q", restarted, first)
+	}
+	second, _, _ := ctx.makeHyperlink(target)
+	if second == first {
+		t.Fatal("two anchors in the same render have the same ID")
+	}
+}
