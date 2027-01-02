@@ -18,6 +18,9 @@ type LinkElement struct {
 	Children []ElementRenderer
 	SkipText bool
 	SkipHref bool
+	// SkipStyle keeps the surrounding block's style instead of the link
+	// styles, as inside headings whose colors they clash with.
+	SkipStyle bool
 
 	hyperlink, resetHyperlink string
 	validURL                  bool
@@ -46,6 +49,9 @@ func (e *LinkElement) Render(w io.Writer, ctx RenderContext) error {
 
 func (e *LinkElement) renderTextPart(w io.Writer, ctx RenderContext, inline bool) error {
 	style := ctx.options.Styles.LinkText
+	if e.SkipStyle {
+		style = StylePrimitive{}
+	}
 	if inline {
 		underline := true
 		style.Underline = &underline
@@ -97,11 +103,15 @@ func (e *LinkElement) renderHrefPart(w io.Writer, ctx RenderContext, link string
 	if !e.SkipText {
 		prefix = " "
 	}
+	style := ctx.options.Styles.Link
+	if e.SkipStyle {
+		style = StylePrimitive{}
+	}
 	// A URL that cannot be parsed is shown without a hyperlink.
 	el := &BaseElement{
 		Token:  e.hyperlink + link + e.resetHyperlink,
 		Prefix: prefix,
-		Style:  ctx.options.Styles.Link,
+		Style:  style,
 	}
 	return el.Render(w, ctx)
 }
