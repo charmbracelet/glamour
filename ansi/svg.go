@@ -197,7 +197,7 @@ type svgTextRun struct {
 	text   string
 	x, y   float64 // the baseline position, in viewBox units
 	size   float64 // the font size, in viewBox units
-	fill   color.RGBA
+	fill   color.NRGBA
 	anchor string // start, middle or end
 	bold   bool
 }
@@ -205,7 +205,7 @@ type svgTextRun struct {
 // svgStyle holds the presentation attributes that SVG text elements inherit
 // from their ancestors.
 type svgStyle struct {
-	fill     color.RGBA
+	fill     color.NRGBA
 	opacity  float64
 	fontSize float64
 	anchor   string
@@ -221,7 +221,7 @@ type svgStyle struct {
 func svgTextRuns(data []byte) []svgTextRun {
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	var stack []svgStyle
-	cur := svgStyle{fill: color.RGBA{A: 0xff}, opacity: 1, fontSize: 11, m: svgIdentity()}
+	cur := svgStyle{fill: color.NRGBA{A: 0xff}, opacity: 1, fontSize: 11, m: svgIdentity()}
 
 	var runs []svgTextRun
 	var penX, penY float64
@@ -352,7 +352,7 @@ func svgAttrFloat(el xml.StartElement, name string) (float64, bool) {
 
 // parseSVGHexColor parses the hex digits h of an SVG color s: #rgb, #rgba,
 // #rrggbb, or #rrggbbaa.
-func parseSVGHexColor(s, h string) (color.RGBA, error) {
+func parseSVGHexColor(s, h string) (color.NRGBA, error) {
 	if len(h) == 3 || len(h) == 4 {
 		b := make([]byte, 0, 2*len(h))
 		for i := range len(h) {
@@ -362,9 +362,9 @@ func parseSVGHexColor(s, h string) (color.RGBA, error) {
 	}
 	b, err := hex.DecodeString(h)
 	if err != nil || (len(b) != 3 && len(b) != 4) {
-		return color.RGBA{}, fmt.Errorf("glamour: invalid SVG color %q", s)
+		return color.NRGBA{}, invalidSVGColor(s)
 	}
-	c := color.RGBA{b[0], b[1], b[2], 0xff}
+	c := color.NRGBA{b[0], b[1], b[2], 0xff}
 	if len(b) == 4 {
 		c.A = b[3]
 	}
@@ -373,7 +373,7 @@ func parseSVGHexColor(s, h string) (color.RGBA, error) {
 
 // svgColorNames maps the named SVG colors used in badges and icons. Hex and
 // rgb() colors are parsed by parseSVGColor.
-var svgColorNames = map[string]color.RGBA{
+var svgColorNames = map[string]color.NRGBA{
 	"black":  {0x00, 0x00, 0x00, 0xff},
 	"blue":   {0x00, 0x00, 0xff, 0xff},
 	"gray":   {0x80, 0x80, 0x80, 0xff},
@@ -386,11 +386,14 @@ var svgColorNames = map[string]color.RGBA{
 	"yellow": {0xff, 0xff, 0x00, 0xff},
 }
 
+var svgColorSeparators = strings.NewReplacer(",", " ", "/", " ")
+
 // parseSVGColor parses an SVG color: a #rgb or #rrggbb hex value, an
 // rgb()/rgba() function, or a named color.
-func parseSVGColor(s string) (color.RGBA, error) {
+func parseSVGColor(s string) (color.NRGBA, error) {
 	s = strings.TrimSpace(s)
-	if c, ok := svgColorNames[strings.ToLower(s)]; ok {
+	lower := strings.ToLower(s)
+	if c, ok := svgColorNames[lower]; ok {
 		return c, nil
 	}
 
@@ -398,32 +401,59 @@ func parseSVGColor(s string) (color.RGBA, error) {
 		return parseSVGHexColor(s, h)
 	}
 
-	if strings.HasPrefix(s, "rgb(") || strings.HasPrefix(s, "rgba(") {
-		inner := s[strings.IndexByte(s, '(')+1 : len(s)-1]
-		parts := strings.FieldsFunc(inner, func(r rune) bool {
-			return r == ',' || r == ' ' || r == '/'
-		})
-		if len(parts) >= 3 {
-			var c color.RGBA
-			c.A = 0xff
-			for i := 0; i < 3; i++ {
-				v, err := strconv.ParseUint(parts[i], 10, 8)
-				if err != nil {
-					return color.RGBA{}, fmt.Errorf("glamour: invalid SVG color %q", s)
-				}
-				switch i {
-				case 0:
-					c.R = uint8(v)
-				case 1:
-					c.G = uint8(v)
-				case 2:
-					c.B = uint8(v)
-				}
-			}
-			return c, nil
-		}
+	if rest, ok := strings.CutPrefix(lower, "rgb("); ok {
+		return parseSVGRGBColor(s, rest)
 	}
-	return color.RGBA{}, fmt.Errorf("glamour: unknown SVG color %q", s)
+	if rest, ok := strings.CutPrefix(lower, "rgba("); ok {
+		return parseSVGRGBColor(s, rest)
+	}
+	return color.NRGBA{}, fmt.Errorf("glamour: unknown SVG color %q", s)
+}
+
+func invalidSVGColor(s string) error {
+	return fmt.Errorf("glamour: invalid SVG color %q", s)
+}
+
+func parseSVGRGBColor(s, rest string) (color.NRGBA, error) {
+	inner, ok := strings.CutSuffix(rest, ")")
+	if !ok {
+		return color.NRGBA{}, invalidSVGColor(s)
+	}
+	parts := strings.Fields(svgColorSeparators.Replace(inner))
+	if len(parts) != 3 && len(parts) != 4 {
+		return color.NRGBA{}, invalidSVGColor(s)
+	}
+
+	var rgb [3]uint8
+	for i := range 3 {
+		v, err := strconv.ParseUint(parts[i], 10, 8)
+		if err != nil {
+			return color.NRGBA{}, invalidSVGColor(s)
+		}
+		rgb[i] = uint8(v)
+	}
+
+	a := uint8(0xff)
+	if len(parts) == 4 {
+		alpha, err := parseSVGAlpha(parts[3])
+		if err != nil {
+			return color.NRGBA{}, invalidSVGColor(s)
+		}
+		a = uint8(math.Round(alpha * 0xff))
+	}
+	return color.NRGBA{R: rgb[0], G: rgb[1], B: rgb[2], A: a}, nil
+}
+
+func parseSVGAlpha(s string) (float64, error) {
+	a, pct := strings.CutSuffix(s, "%")
+	alpha, err := strconv.ParseFloat(a, 64)
+	if err != nil || math.IsNaN(alpha) || math.IsInf(alpha, 0) {
+		return 0, fmt.Errorf("glamour: invalid SVG alpha %q", s)
+	}
+	if pct {
+		alpha /= 100
+	}
+	return min(max(alpha, 0), 1), nil
 }
 
 // svgMatrix is a 2D affine transformation mapping (x, y) to
@@ -773,19 +803,15 @@ func parseSVGRGBA(v string) (rgb string, alpha float64, ok bool) {
 		return "", 0, false
 	}
 	// Both rgba(r, g, b, a) and the newer rgba(r g b / a) are accepted.
-	parts := strings.Fields(strings.NewReplacer(",", " ", "/", " ").Replace(v[5 : len(v)-1]))
+	parts := strings.Fields(svgColorSeparators.Replace(v[5 : len(v)-1]))
 	if len(parts) != 4 {
 		return "", 0, false
 	}
-	a := strings.TrimSuffix(parts[3], "%")
-	alpha, err := strconv.ParseFloat(a, 64)
+	alpha, err := parseSVGAlpha(parts[3])
 	if err != nil {
 		return "", 0, false
 	}
-	if a != parts[3] {
-		alpha /= 100
-	}
-	return "rgb(" + strings.Join(parts[:3], ",") + ")", min(max(alpha, 0), 1), true
+	return "rgb(" + strings.Join(parts[:3], ",") + ")", alpha, true
 }
 
 // parseSVGOpacity parses an opacity value, treating invalid ones as opaque.

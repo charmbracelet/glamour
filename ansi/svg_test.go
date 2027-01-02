@@ -1,7 +1,9 @@
 package ansi
 
 import (
+	"image"
 	"image/color"
+	"image/draw"
 	"math"
 	"os"
 	"path/filepath"
@@ -194,7 +196,7 @@ func TestSVGTextRuns(t *testing.T) {
 	if second.x <= first.x {
 		t.Errorf("expected the tspan to continue after the text, got x=%v", second.x)
 	}
-	if second.fill != (color.RGBA{R: 1, G: 2, B: 3, A: 0xff}) {
+	if second.fill != (color.NRGBA{R: 1, G: 2, B: 3, A: 0xff}) {
 		t.Errorf("expected the tspan color, got %v", second.fill)
 	}
 
@@ -210,7 +212,7 @@ func TestSVGTextRuns(t *testing.T) {
 	if math.Abs(third.size-8) > 0.01 {
 		t.Errorf("expected the font size from the style attribute, got %v", third.size)
 	}
-	if third.fill != (color.RGBA{R: 0xff, A: 0xff}) {
+	if third.fill != (color.NRGBA{R: 0xff, A: 0xff}) {
 		t.Errorf("expected the red fill, got %v", third.fill)
 	}
 }
@@ -219,15 +221,27 @@ func TestSVGTextRuns(t *testing.T) {
 func TestParseSVGColor(t *testing.T) {
 	tests := []struct {
 		in   string
-		want color.RGBA
+		want color.NRGBA
 	}{
-		{"#fff", color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}},
-		{"#007ec6", color.RGBA{R: 0x00, G: 0x7e, B: 0xc6, A: 0xff}},
-		{"#01010180", color.RGBA{R: 0x01, G: 0x01, B: 0x01, A: 0x80}},
-		{"rgb(1,2,3)", color.RGBA{R: 1, G: 2, B: 3, A: 0xff}},
-		{"rgba(1, 2, 3)", color.RGBA{R: 1, G: 2, B: 3, A: 0xff}},
-		{"white", color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}},
-		{"Black", color.RGBA{A: 0xff}},
+		{"#fff", color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}},
+		{"#007ec6", color.NRGBA{R: 0x00, G: 0x7e, B: 0xc6, A: 0xff}},
+		{"#01010180", color.NRGBA{R: 0x01, G: 0x01, B: 0x01, A: 0x80}},
+		{"rgb(1,2,3)", color.NRGBA{R: 1, G: 2, B: 3, A: 0xff}},
+		{"RGB(1, 2, 3)", color.NRGBA{R: 1, G: 2, B: 3, A: 0xff}},
+		{"rgb(\t1,\n 2,\r\n 3\t)", color.NRGBA{R: 1, G: 2, B: 3, A: 0xff}},
+		{"rgba(1, 2, 3)", color.NRGBA{R: 1, G: 2, B: 3, A: 0xff}},
+		{"rgba(1, 2, 3, 0.5)", color.NRGBA{R: 1, G: 2, B: 3, A: 0x80}},
+		{"rgba(1, 2, 3, 0)", color.NRGBA{R: 1, G: 2, B: 3, A: 0x00}},
+		{"rgba(1, 2, 3, 0%)", color.NRGBA{R: 1, G: 2, B: 3, A: 0x00}},
+		{"rgba(1, 2, 3, 100%)", color.NRGBA{R: 1, G: 2, B: 3, A: 0xff}},
+		{"rgba(1, 2, 3, 150%)", color.NRGBA{R: 1, G: 2, B: 3, A: 0xff}},
+		{"rgba(1, 2, 3, -10%)", color.NRGBA{R: 1, G: 2, B: 3, A: 0x00}},
+		{"rgba(1, 2, 3, 1.5)", color.NRGBA{R: 1, G: 2, B: 3, A: 0xff}},
+		{"rgba(1, 2, 3, -0.5)", color.NRGBA{R: 1, G: 2, B: 3, A: 0x00}},
+		{"rgb(1 2 3 / 50%)", color.NRGBA{R: 1, G: 2, B: 3, A: 0x80}},
+		{"rgba(\t10 \n20\t30 / \n 50%\t)", color.NRGBA{R: 10, G: 20, B: 30, A: 0x80}},
+		{"white", color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}},
+		{"Black", color.NRGBA{A: 0xff}},
 	}
 	for _, tc := range tests {
 		got, err := parseSVGColor(tc.in)
@@ -239,8 +253,92 @@ func TestParseSVGColor(t *testing.T) {
 			t.Errorf("parseSVGColor(%q) = %v, want %v", tc.in, got, tc.want)
 		}
 	}
-	if _, err := parseSVGColor("chartreuse"); err == nil {
-		t.Error("expected an error for an unknown color")
+	for _, invalid := range []string{
+		"chartreuse",
+		"rgb(",
+		"rgba(",
+		"rgb()",
+		"rgba()",
+		"rgb(1,2,30",
+		"rgba(1,2,3",
+		"rgb(256,0,0)",
+		"rgb(-1,0,0)",
+		"rgb(0,999,0)",
+		"rgb(1,2,3,4,5)",
+		"rgba(1,2,3,bad)",
+		"rgba(1,2,3,%)",
+		"rgba(1,2,3,50%%)",
+		"rgba(1,2,3,NaN)",
+		"rgba(1,2,3,NaN%)",
+		"rgba(1,2,3,Inf)",
+	} {
+		if _, err := parseSVGColor(invalid); err == nil {
+			t.Errorf("parseSVGColor(%q) succeeded, want an error", invalid)
+		}
+	}
+}
+
+// TestDrawSVGTextsSemiTransparentAlpha checks that semi-transparent text fills
+// composite cleanly without premultiplication overflow on bright or dark
+// backgrounds.
+func TestDrawSVGTextsSemiTransparentAlpha(t *testing.T) {
+	fill, err := parseSVGColor("rgba(255, 0, 0, 0.5)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := []svgTextRun{{text: "M", x: 5, y: 30, size: 28, fill: fill, bold: true}}
+
+	// On a white background, 50% red must blend to pink (R=255, G~127, B~127)
+	// rather than overflowing R past 255 into dark wrap-around artifacts.
+	white := image.NewRGBA(image.Rect(0, 0, 40, 40))
+	draw.Draw(white, white.Bounds(), image.NewUniform(color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}), image.Point{}, draw.Src)
+	drawSVGTexts(white, 0, 0, 1, 1, run)
+
+	var tinted int
+	for y := range 40 {
+		for x := range 40 {
+			p := white.RGBAAt(x, y)
+			if p.R == 0xff && p.G == 0xff && p.B == 0xff {
+				continue
+			}
+			tinted++
+			if p.R != 0xff {
+				t.Fatalf("white bg pixel (%d,%d) = %+v: expected R=255 without overflow", x, y, p)
+			}
+			if p.G < 120 || p.B < 120 {
+				t.Fatalf("white bg pixel (%d,%d) = %+v: expected ~50%% blended G/B >= 120", x, y, p)
+			}
+		}
+	}
+	if tinted == 0 {
+		t.Fatal("expected semi-transparent text pixels to be drawn on white background")
+	}
+
+	// On a black background, 50% red must produce half-intensity red (R <= 128),
+	// not full-intensity red (R = 255).
+	black := image.NewRGBA(image.Rect(0, 0, 40, 40))
+	draw.Draw(black, black.Bounds(), image.NewUniform(color.RGBA{A: 0xff}), image.Point{}, draw.Src)
+	drawSVGTexts(black, 0, 0, 1, 1, run)
+
+	var lit int
+	var maxR uint8
+	for y := range 40 {
+		for x := range 40 {
+			p := black.RGBAAt(x, y)
+			if p.R == 0 && p.G == 0 && p.B == 0 {
+				continue
+			}
+			lit++
+			if p.R > maxR {
+				maxR = p.R
+			}
+			if p.R > 128 || p.G != 0 || p.B != 0 || p.A != 0xff {
+				t.Fatalf("black bg pixel (%d,%d) = %+v: expected premultiplied half-red (R<=128, G=0, B=0, A=255)", x, y, p)
+			}
+		}
+	}
+	if lit == 0 || maxR < 100 {
+		t.Fatalf("expected semi-transparent red pixels on black background, got lit=%d maxR=%d", lit, maxR)
 	}
 }
 
@@ -250,6 +348,17 @@ func TestSVGTextRunsMalformed(t *testing.T) {
 	runs := svgTextRuns([]byte(`<svg width="10" height="10"><text x="1" y="2">ok</text><g`))
 	if len(runs) != 1 || runs[0].text != "ok" {
 		t.Errorf("expected the parsed text, got %+v", runs)
+	}
+
+	for _, fill := range []string{"rgb(", "rgba(", "rgb(1,2,30"} {
+		runs := svgTextRuns([]byte(`<svg width="10" height="10"><text x="1" y="2" fill="` + fill + `">ok</text></svg>`))
+		if len(runs) != 1 || runs[0].text != "ok" {
+			t.Errorf("fill=%q: expected text run, got %+v", fill, runs)
+			continue
+		}
+		if want := (color.NRGBA{A: 0xff}); runs[0].fill != want {
+			t.Errorf("fill=%q: got %v, want default %v", fill, runs[0].fill, want)
+		}
 	}
 }
 
@@ -657,6 +766,11 @@ func TestNormalizeSVGColors(t *testing.T) {
 			name: "malformed rgba is kept",
 			in:   `<rect fill="rgba(1,2,3)"/>`,
 			want: `<rect fill="rgba(1,2,3)"/>`,
+		},
+		{
+			name: "non-finite rgba alpha is kept",
+			in:   `<rect fill="rgba(1,2,3,NaN)"/>`,
+			want: `<rect fill="rgba(1,2,3,NaN)"/>`,
 		},
 	}
 	for _, tc := range tests {
